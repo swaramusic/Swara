@@ -24,7 +24,7 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
                 payload_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
             )
-            """.trimIndent(),
+            """.trimIndent()
         )
         db.execSQL(
             """
@@ -35,7 +35,7 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
                 tracks_json TEXT NOT NULL,
                 sort_order INTEGER NOT NULL
             )
-            """.trimIndent(),
+            """.trimIndent()
         )
     }
 
@@ -50,13 +50,18 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
             put("payload_json", json)
             put("updated_at", System.currentTimeMillis())
         }
-        writableDatabase.insertWithOnConflict("track_collections", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        writableDatabase.insertWithOnConflict(
+            "track_collections",
+            null,
+            cv,
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
     }
 
     fun loadTrackList(key: String, legacyPrefs: SharedPreferences): List<Track> {
         readableDatabase.rawQuery(
             "SELECT payload_json FROM track_collections WHERE collection_key = ?",
-            arrayOf(key),
+            arrayOf(key)
         ).use { c ->
             if (c.moveToFirst()) {
                 return decodeTracks(c.getString(0))
@@ -93,7 +98,7 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
         val out = mutableListOf<UserPlaylist>()
         readableDatabase.rawQuery(
             "SELECT id, name, artwork_uri, tracks_json FROM user_playlists ORDER BY sort_order ASC",
-            null,
+            null
         ).use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0)
@@ -101,7 +106,14 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
                 val art = c.getString(2)
                 val tracks = decodeTracks(c.getString(3))
                 if (id.isNotBlank() && name.isNotBlank()) {
-                    out.add(UserPlaylist(id, name, tracks, art.ifBlank { tracks.firstOrNull()?.artworkUrl.orEmpty() }))
+                    out.add(
+                        UserPlaylist(
+                            id,
+                            name,
+                            tracks,
+                            art.ifBlank { tracks.firstOrNull()?.artworkUrl.orEmpty() }
+                        )
+                    )
                 }
             }
         }
@@ -125,7 +137,7 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
                         .put("id", t.id)
                         .put("t", t.title)
                         .put("a", t.artist)
-                        .put("img", t.artworkUrl),
+                        .put("img", t.artworkUrl)
                 )
             }
             return arr
@@ -137,8 +149,16 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
                 runCatching {
                     val o = arr.getJSONObject(i)
                     val id = o.optString("id", "")
-                    if (id.isBlank()) null
-                    else Track(id, o.optString("t", ""), o.optString("a", ""), o.optString("img", ""))
+                    if (id.isBlank()) {
+                        null
+                    } else {
+                        Track(
+                            id,
+                            o.optString("t", ""),
+                            o.optString("a", ""),
+                            o.optString("img", "")
+                        )
+                    }
                 }.getOrNull()
             }
         }.getOrDefault(emptyList())
@@ -150,10 +170,14 @@ class SwaraDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME,
                     val o = arr.getJSONObject(i)
                     val id = o.optString("id", "")
                     val name = o.optString("name", "")
-                    if (id.isBlank() || name.isBlank()) null
-                    else {
+                    if (id.isBlank() || name.isBlank()) {
+                        null
+                    } else {
                         val tracks = decodeTracks(o.optJSONArray("tracks")?.toString() ?: "[]")
-                        val art = o.optString("img", "").ifBlank { tracks.firstOrNull()?.artworkUrl.orEmpty() }
+                        val art = o.optString(
+                            "img",
+                            ""
+                        ).ifBlank { tracks.firstOrNull()?.artworkUrl.orEmpty() }
                         UserPlaylist(id, name, tracks, art)
                     }
                 }.getOrNull()

@@ -14,7 +14,14 @@ internal fun SwaraViewModel.safeDownloadFile(trackId: String): java.io.File? {
     if (!safeIdRegex.matches(trackId)) return null
     val dir = java.io.File(getApplication<Application>().filesDir, "downloads").apply { mkdirs() }
     val target = java.io.File(dir, "$trackId.m4a")
-    return if (target.canonicalPath.startsWith(dir.canonicalPath + java.io.File.separator)) target else null
+    return if (target.canonicalPath.startsWith(
+            dir.canonicalPath + java.io.File.separator
+        )
+    ) {
+        target
+    } else {
+        null
+    }
 }
 
 fun SwaraViewModel.setDownloadTreeUri(uriStr: String) {
@@ -28,7 +35,10 @@ private fun SwaraViewModel.copyToUserFolder(track: Track, src: java.io.File, tre
         val ctx = getApplication<Application>()
         val treeUri = android.net.Uri.parse(treeUriStr)
         val docId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
-        val parentDocUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+        val parentDocUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+            treeUri,
+            docId
+        )
         val safeName = "${track.title} - ${track.artist}".replace(Regex("[\\\\/:*?\"<>|]"), "_").take(90) + ".m4a"
         val created = android.provider.DocumentsContract.createDocument(
             ctx.contentResolver,
@@ -47,11 +57,13 @@ private fun SwaraViewModel.notifyDownloadProgress(
     total: Int,
     title: String,
     finished: Boolean = false,
-    succeeded: Int = done,
+    succeeded: Int = done
 ) {
     runCatching {
         val ctx = getApplication<Application>()
-        val nm = ctx.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val nm = ctx.getSystemService(
+            android.content.Context.NOTIFICATION_SERVICE
+        ) as android.app.NotificationManager
         val progChId = "swara_downloads"
         val doneChId = "swara_downloads_done"
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -78,13 +90,19 @@ private fun SwaraViewModel.notifyDownloadProgress(
             nm.cancel(4201)
             val doneBuilder = androidx.core.app.NotificationCompat.Builder(ctx, doneChId)
                 .setSmallIcon(
-                    if (succeeded > 0) android.R.drawable.stat_sys_download_done
-                    else android.R.drawable.stat_notify_error
+                    if (succeeded > 0) {
+                        android.R.drawable.stat_sys_download_done
+                    } else {
+                        android.R.drawable.stat_notify_error
+                    }
                 )
                 .setContentTitle(if (succeeded > 0) "Unduhan selesai" else "Unduhan gagal")
                 .setContentText(
-                    if (succeeded > 0) "$succeeded / $total lagu berhasil disimpan"
-                    else "Tidak ada lagu yang berhasil diunduh"
+                    if (succeeded > 0) {
+                        "$succeeded / $total lagu berhasil disimpan"
+                    } else {
+                        "Tidak ada lagu yang berhasil diunduh"
+                    }
                 )
                 .setAutoCancel(true)
             nm.notify(4202, doneBuilder.build())
@@ -115,7 +133,14 @@ private fun SwaraViewModel.fetchAudioToFile(url: String, dest: java.io.File) {
         var totalSize = -1L
         dest.outputStream().use { output ->
             while (true) {
-                val endByte = if (totalSize > 0) minOf(offset + chunkSize - 1, totalSize - 1) else offset + chunkSize - 1
+                val endByte = if (totalSize > 0) {
+                    minOf(
+                        offset + chunkSize - 1,
+                        totalSize - 1
+                    )
+                } else {
+                    offset + chunkSize - 1
+                }
                 val req = okhttp3.Request.Builder()
                     .url(url)
                     .header("User-Agent", ua)
@@ -126,7 +151,11 @@ private fun SwaraViewModel.fetchAudioToFile(url: String, dest: java.io.File) {
                     if (!res.isSuccessful && res.code != 206) return res.code
                     val body = res.body ?: throw Exception("Respons kosong")
                     if (res.code == 200) {
-                        if (body.contentLength() > maxBytes) throw Exception("Ukuran file terlalu besar")
+                        if (body.contentLength() > maxBytes) {
+                            throw Exception(
+                                "Ukuran file terlalu besar"
+                            )
+                        }
                         body.byteStream().use { input ->
                             val buf = ByteArray(8192)
                             var total = 0L
@@ -153,7 +182,11 @@ private fun SwaraViewModel.fetchAudioToFile(url: String, dest: java.io.File) {
                             val read = input.read(buf)
                             if (read == -1) break
                             chunkWritten += read
-                            if (offset + chunkWritten > maxBytes) throw Exception("Ukuran file melebihi batas")
+                            if (offset + chunkWritten > maxBytes) {
+                                throw Exception(
+                                    "Ukuran file melebihi batas"
+                                )
+                            }
                             output.write(buf, 0, read)
                         }
                     }
@@ -198,8 +231,17 @@ fun SwaraViewModel.downloadPlaylist(tracks: List<Track>, treeUriOverride: String
     }
     val folderUri = treeUriOverride ?: _ui.value.downloadTreeUri
     viewModelScope.launch(Dispatchers.IO) {
-        val pm = getApplication<Application>().getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-        val wl = runCatching { pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Swara:BatchDownload")?.apply { acquire(30 * 60 * 1000L) } }.getOrNull()
+        val pm = getApplication<Application>().getSystemService(
+            android.content.Context.POWER_SERVICE
+        ) as? android.os.PowerManager
+        val wl = runCatching {
+            pm?.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                "Swara:BatchDownload"
+            )?.apply {
+                acquire(30 * 60 * 1000L)
+            }
+        }.getOrNull()
         val totalCount = targets.size
         var doneCount = 0
         var succeededCount = 0
@@ -213,7 +255,12 @@ fun SwaraViewModel.downloadPlaylist(tracks: List<Track>, treeUriOverride: String
                     downloadStatusBanner = null
                 )
             }
-            notifyDownloadProgress(0, totalCount, targets.firstOrNull()?.title.orEmpty(), finished = false)
+            notifyDownloadProgress(
+                0,
+                totalCount,
+                targets.firstOrNull()?.title.orEmpty(),
+                finished = false
+            )
             targets.forEach { track ->
                 val dest = safeDownloadFile(track.id) ?: run {
                     doneCount++
@@ -228,12 +275,19 @@ fun SwaraViewModel.downloadPlaylist(tracks: List<Track>, treeUriOverride: String
                 notifyDownloadProgress(doneCount, totalCount, track.title, finished = false)
                 try {
                     try {
-                        val url = yt.resolveAudioUrl(track.id, quality = _ui.value.audioQuality).getOrThrow()
+                        val url = yt.resolveAudioUrl(
+                            track.id,
+                            quality = _ui.value.audioQuality
+                        ).getOrThrow()
                         fetchAudioToFile(url, dest)
                     } catch (_: Exception) {
                         runCatching { dest.delete() }
                         delay(350)
-                        val retryUrl = yt.resolveAudioUrl(track.id, quality = _ui.value.audioQuality, preferNewPipe = true).getOrThrow()
+                        val retryUrl = yt.resolveAudioUrl(
+                            track.id,
+                            quality = _ui.value.audioQuality,
+                            preferNewPipe = true
+                        ).getOrThrow()
                         fetchAudioToFile(retryUrl, dest)
                     }
                     copyToUserFolder(track, dest, folderUri)
@@ -261,7 +315,13 @@ fun SwaraViewModel.downloadPlaylist(tracks: List<Track>, treeUriOverride: String
                 }
                 notifyDownloadProgress(doneCount, totalCount, track.title, finished = false)
             }
-            notifyDownloadProgress(doneCount, totalCount, "", finished = true, succeeded = succeededCount)
+            notifyDownloadProgress(
+                doneCount,
+                totalCount,
+                "",
+                finished = true,
+                succeeded = succeededCount
+            )
             val banner = when {
                 succeededCount == totalCount -> "Selesai mengunduh $succeededCount / $totalCount lagu"
                 succeededCount > 0 -> "Unduhan selesai: $succeededCount / $totalCount berhasil (${totalCount - succeededCount} gagal: $lastErr)"
@@ -284,7 +344,11 @@ fun SwaraViewModel.downloadPlaylist(tracks: List<Track>, treeUriOverride: String
 fun SwaraViewModel.downloadTrack(track: Track, treeUriOverride: String? = null) {
     if (track.browseId.isNotBlank() || track.id in _ui.value.downloadingIds) return
     if (_ui.value.downloadedTracks.any { it.id == track.id }) {
-        _ui.update { it.copy(downloadStatusBanner = "${track.title} sudah tersimpan di Downloaded") }
+        _ui.update {
+            it.copy(
+                downloadStatusBanner = "${track.title} sudah tersimpan di Downloaded"
+            )
+        }
         return
     }
     val dest = safeDownloadFile(track.id) ?: return
@@ -302,12 +366,19 @@ fun SwaraViewModel.downloadTrack(track: Track, treeUriOverride: String? = null) 
         notifyDownloadProgress(0, 1, track.title, finished = false)
         try {
             try {
-                val url = yt.resolveAudioUrl(track.id, quality = _ui.value.audioQuality).getOrThrow()
+                val url = yt.resolveAudioUrl(
+                    track.id,
+                    quality = _ui.value.audioQuality
+                ).getOrThrow()
                 fetchAudioToFile(url, dest)
             } catch (_: Exception) {
                 runCatching { dest.delete() }
                 delay(350)
-                val retryUrl = yt.resolveAudioUrl(track.id, quality = _ui.value.audioQuality, preferNewPipe = true).getOrThrow()
+                val retryUrl = yt.resolveAudioUrl(
+                    track.id,
+                    quality = _ui.value.audioQuality,
+                    preferNewPipe = true
+                ).getOrThrow()
                 fetchAudioToFile(retryUrl, dest)
             }
             copyToUserFolder(track, dest, folderUri)

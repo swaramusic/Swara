@@ -12,7 +12,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
 fun SwaraViewModel.importPlaylist(url: String, onSuccess: () -> Unit = {}) {
@@ -25,7 +24,7 @@ fun SwaraViewModel.importPlaylist(url: String, onSuccess: () -> Unit = {}) {
                 id = "pl_${System.currentTimeMillis()}",
                 name = imported.title,
                 tracks = imported.tracks,
-                artworkUri = imported.artworkUrl,
+                artworkUri = imported.artworkUrl
             )
             _ui.update { it.copy(playlists = next, isImportingPlaylist = false) }
             savePlaylists(next)
@@ -37,6 +36,46 @@ fun SwaraViewModel.importPlaylist(url: String, onSuccess: () -> Unit = {}) {
                     errorMessage = err.message ?: "Gagal impor playlist"
                 )
             }
+        }
+    }
+}
+
+fun SwaraViewModel.importPlaylistFile(uri: Uri, onResult: (String) -> Unit = {}) {
+    if (_ui.value.isImportingPlaylist) return
+    viewModelScope.launch {
+        _ui.update { it.copy(isImportingPlaylist = true, errorMessage = null) }
+        val ctx = getApplication<android.app.Application>()
+        val raw = runCatching {
+            ctx.contentResolver.openInputStream(
+                uri
+            )?.bufferedReader()?.use { it.readText() }.orEmpty()
+        }.getOrDefault("")
+        val fileName = uri.lastPathSegment?.substringAfterLast("/")?.substringBeforeLast(".") ?: "Imported Playlist"
+        val isCsv = uri.toString().lowercase().contains(".csv") || (!raw.contains("#EXTM3U") && raw.contains(","))
+        val (plName, queries) = if (isCsv) {
+            fileName to com.swara.nativeapp.data.SwaraMediaEnhancements.parseCsvPlaylist(raw)
+        } else {
+            com.swara.nativeapp.data.SwaraMediaEnhancements.parseM3uPlaylist(raw, fileName)
+        }
+        val tracks = yt.resolveQueriesToTracks(queries.take(120), gl = _ui.value.country)
+        if (tracks.isEmpty()) {
+            _ui.update {
+                it.copy(
+                    isImportingPlaylist = false,
+                    errorMessage = "Tidak ada lagu yang cocok dari file playlist"
+                )
+            }
+            onResult("Gagal: tidak ada lagu cocok")
+        } else {
+            val next = _ui.value.playlists + UserPlaylist(
+                id = "pl_${System.currentTimeMillis()}",
+                name = plName,
+                tracks = tracks,
+                artworkUri = tracks.firstOrNull()?.artworkUrl.orEmpty()
+            )
+            _ui.update { it.copy(playlists = next, isImportingPlaylist = false) }
+            savePlaylists(next)
+            onResult("Impor ${tracks.size} lagu ke \"$plName\"")
         }
     }
 }

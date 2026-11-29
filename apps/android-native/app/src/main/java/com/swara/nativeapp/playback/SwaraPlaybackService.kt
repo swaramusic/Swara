@@ -2,7 +2,6 @@ package com.swara.nativeapp.playback
 
 import android.app.PendingIntent
 import android.content.Intent
-import androidx.media3.common.AuxEffectInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -12,11 +11,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
-import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import android.net.Uri
@@ -32,20 +30,20 @@ import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -53,16 +51,17 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.swara.nativeapp.MainActivity
+import com.swara.nativeapp.data.SponsorSegment
 import com.swara.nativeapp.data.SwaraDatabaseHelper
+import com.swara.nativeapp.data.SwaraMediaEnhancements
 import com.swara.nativeapp.data.YouTubeMusicClient
 import com.swara.nativeapp.model.Track
 import com.swara.nativeapp.widget.SwaraWidgetProvider
-import kotlinx.coroutines.runBlocking
 import java.io.IOException
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.runBlocking
 
 class SwaraPlaybackService : MediaLibraryService() {
 
@@ -75,6 +74,12 @@ class SwaraPlaybackService : MediaLibraryService() {
     private val cacheExecutor = Executors.newFixedThreadPool(2)
     private val artCache = ConcurrentHashMap<String, Bitmap>()
     private val retriedStreamIds = ConcurrentHashMap.newKeySet<String>()
+    private val scrobbledTrackIds = ConcurrentHashMap.newKeySet<String>()
+
+    @Volatile private var activeSponsorTrackId: String? = null
+
+    @Volatile private var activeSponsorSegments: List<SponsorSegment> = emptyList()
+
     @Volatile private var autoQueueInFlightForId: String? = null
 
     private var islandRoot: LinearLayout? = null
@@ -129,6 +134,9 @@ class SwaraPlaybackService : MediaLibraryService() {
         private var virtualizer: Virtualizer? = null
 
         @Volatile
+        private var loudnessEnhancer: LoudnessEnhancer? = null
+
+        @Volatile
         private var pendingBandsDb: List<Float> = listOf(0f, 0f, 0f, 0f, 0f)
 
         @Volatile
@@ -173,6 +181,51 @@ class SwaraPlaybackService : MediaLibraryService() {
 
         @Volatile
         var crossfadeSeconds: Int = 0
+
+        @Volatile
+        var skipSilenceEnabled: Boolean = false
+
+        @Volatile
+        var audioNormalizationEnabled: Boolean = false
+
+        @Volatile
+        var sponsorBlockEnabled: Boolean = true
+
+        @Volatile
+        var listenBrainzEnabled: Boolean = false
+
+        @Volatile
+        var listenBrainzToken: String = ""
+
+        @OptIn(UnstableApi::class)
+        fun applySkipSilence(enabled: Boolean) {
+            skipSilenceEnabled = enabled
+            activeService?.mainHandler?.post {
+                activeService?.player?.skipSilenceEnabled = enabled
+            }
+        }
+
+        @OptIn(UnstableApi::class)
+        fun applyLoudnessNormalization(enabled: Boolean) {
+            audioNormalizationEnabled = enabled
+            val exo = activeService?.player
+            if (!enabled) {
+                runCatching { loudnessEnhancer?.enabled = false }
+                runCatching { loudnessEnhancer?.release() }
+                loudnessEnhancer = null
+                return
+            }
+            if (loudnessEnhancer == null && exo != null) {
+                val sid = exo.audioSessionId
+                if (sid != C.AUDIO_SESSION_ID_UNSET && sid != 0) {
+                    loudnessEnhancer = runCatching { LoudnessEnhancer(sid) }.getOrNull()
+                }
+            }
+            runCatching {
+                loudnessEnhancer?.setTargetGain(450)
+                loudnessEnhancer?.enabled = true
+            }
+        }
 
         fun enforceSongCacheLimit(ctx: android.content.Context) {
             val maxBytes = maxSongCacheMb.toLong().coerceAtLeast(128L) * 1024L * 1024L
@@ -240,7 +293,12 @@ class SwaraPlaybackService : MediaLibraryService() {
             val svc = activeService ?: return
             if (svc.streamCache.containsKey(videoId)) return
             svc.cacheExecutor.execute {
-                runBlocking { svc.yt.resolveAudioUrl(videoId, quality = audioQuality) }.onSuccess { url ->
+                runBlocking {
+                    svc.yt.resolveAudioUrl(
+                        videoId,
+                        quality = audioQuality
+                    )
+                }.onSuccess { url ->
                     svc.streamCache[videoId] = url
                 }
             }
@@ -276,7 +334,9 @@ class SwaraPlaybackService : MediaLibraryService() {
                     else -> PresetReverb.PRESET_PLATE
                 }
                 rev.enabled = true
-                exo?.setAuxEffectInfo(AuxEffectInfo(rev.id, (pendingReverbPct / 100f).coerceIn(0.15f, 1.0f)))
+                exo?.setAuxEffectInfo(
+                    AuxEffectInfo(rev.id, (pendingReverbPct / 100f).coerceIn(0.15f, 1.0f))
+                )
             } catch (_: Exception) {
             }
         }
@@ -321,7 +381,9 @@ class SwaraPlaybackService : MediaLibraryService() {
                     val bassGain = bandsDb.firstOrNull() ?: 0f
                     bb.enabled = bassGain > 0.5f
                     if (bb.strengthSupported && bassGain > 0.5f) {
-                        bb.setStrength(((bassGain / 12f) * 800f).roundToInt().coerceIn(0, 1000).toShort())
+                        bb.setStrength(
+                            ((bassGain / 12f) * 800f).roundToInt().coerceIn(0, 1000).toShort()
+                        )
                     }
                 }
             } catch (_: Exception) {
@@ -332,18 +394,50 @@ class SwaraPlaybackService : MediaLibraryService() {
     private val crossfadeTicker = object : Runnable {
         override fun run() {
             val exo = player
-            val fadeMs = crossfadeSeconds * 1000L
-            if (exo != null && exo.isPlaying && fadeMs > 0L) {
+            if (exo != null && exo.isPlaying) {
                 val dur = exo.duration
                 val pos = exo.currentPosition
-                if (dur > fadeMs * 2 && pos >= 0L) {
+                val fadeMs = crossfadeSeconds * 1000L
+                if (fadeMs > 0L && dur > fadeMs * 2 && pos >= 0L) {
                     val remain = dur - pos
                     val vol = when {
-                        remain in 1L..fadeMs -> (remain.toFloat() / fadeMs.toFloat()).coerceIn(0.12f, 1f)
-                        pos < fadeMs -> (0.15f + 0.85f * (pos.toFloat() / fadeMs.toFloat())).coerceIn(0.15f, 1f)
+                        remain in 1L..fadeMs -> (remain.toFloat() / fadeMs.toFloat()).coerceIn(
+                            0.12f,
+                            1f
+                        )
+                        pos < fadeMs -> (0.15f + 0.85f * (pos.toFloat() / fadeMs.toFloat())).coerceIn(
+                            0.15f,
+                            1f
+                        )
                         else -> 1f
                     }
                     if (kotlin.math.abs(exo.volume - vol) > 0.02f) exo.volume = vol
+                }
+                val item = exo.currentMediaItem
+                val curId = item?.mediaId.orEmpty()
+                if (sponsorBlockEnabled && curId.isNotBlank() && curId == activeSponsorTrackId) {
+                    val seg = activeSponsorSegments.firstOrNull { pos in it.startMs until (it.endMs - 300L) }
+                    if (seg != null) exo.seekTo(seg.endMs)
+                }
+                if (listenBrainzEnabled && listenBrainzToken.isNotBlank() && item != null && curId.isNotBlank()) {
+                    val reachedThreshold = pos >= 30_000L || (dur > 0L && pos >= dur / 2)
+                    if (reachedThreshold && scrobbledTrackIds.add(curId)) {
+                        val tr = Track(
+                            id = curId,
+                            title = item.mediaMetadata.title?.toString().orEmpty(),
+                            artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                            artworkUrl = "",
+                            durationMs = dur.coerceAtLeast(0L)
+                        )
+                        val tok = listenBrainzToken
+                        cacheExecutor.execute {
+                            SwaraMediaEnhancements.submitListenBrainz(
+                                tok,
+                                tr,
+                                isPlayingNow = false
+                            )
+                        }
+                    }
                 }
             }
             if (player != null) mainHandler.postDelayed(this, 160L)
@@ -360,22 +454,23 @@ class SwaraPlaybackService : MediaLibraryService() {
                 .setArtworkUri(Uri.parse(t.artworkUrl))
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
-                .build(),
+                .build()
         )
         .build()
 
-    private fun browsableItem(id: String, title: String, subtitle: String): MediaItem = MediaItem.Builder()
-        .setMediaId(id)
-        .setMediaMetadata(
-            androidx.media3.common.MediaMetadata.Builder()
-                .setTitle(title)
-                .setSubtitle(subtitle)
-                .setIsPlayable(false)
-                .setIsBrowsable(true)
-                .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
-                .build(),
-        )
-        .build()
+    private fun browsableItem(id: String, title: String, subtitle: String): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(id)
+            .setMediaMetadata(
+                androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                    .setIsPlayable(false)
+                    .setIsBrowsable(true)
+                    .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
+                    .build()
+            )
+            .build()
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -387,7 +482,9 @@ class SwaraPlaybackService : MediaLibraryService() {
             .build()
 
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip")
+            .setUserAgent(
+                "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            )
             .setAllowCrossProtocolRedirects(false)
             .setConnectTimeoutMs(8000)
             .setReadTimeoutMs(12000)
@@ -420,7 +517,9 @@ class SwaraPlaybackService : MediaLibraryService() {
                 cachedFile.setLastModified(System.currentTimeMillis())
                 return@Factory spec.withUri(Uri.fromFile(cachedFile))
             }
-            val url = streamCache[videoId] ?: runBlocking { yt.resolveAudioUrl(videoId, quality = audioQuality) }
+            val url = streamCache[videoId] ?: runBlocking {
+                yt.resolveAudioUrl(videoId, quality = audioQuality)
+            }
                 .getOrElse { throw IOException(it.message ?: "Audio tidak tersedia", it) }
                 .also { streamCache[videoId] = it }
             if (songCacheEnabled && !cachedFile.exists()) {
@@ -455,10 +554,12 @@ class SwaraPlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+            .apply { skipSilenceEnabled = SwaraPlaybackService.skipSilenceEnabled }
 
         exo.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 initEqualizer(audioSessionId)
+                if (audioNormalizationEnabled) applyLoudnessNormalization(true)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -472,10 +573,40 @@ class SwaraPlaybackService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 refreshDynamicIsland()
                 refreshWidget()
+                activeSponsorSegments = emptyList()
+                val trackId = mediaItem?.mediaId.orEmpty()
+                activeSponsorTrackId = trackId
+                if (trackId.isNotBlank()) {
+                    scrobbledTrackIds.remove(trackId)
+                    if (sponsorBlockEnabled && !trackId.startsWith("loc_")) {
+                        cacheExecutor.execute {
+                            val segs = SwaraMediaEnhancements.fetchSponsorSegments(trackId)
+                            if (activeSponsorTrackId == trackId) activeSponsorSegments = segs
+                        }
+                    }
+                    if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) {
+                        val tr = Track(
+                            id = trackId,
+                            title = mediaItem?.mediaMetadata?.title?.toString().orEmpty(),
+                            artist = mediaItem?.mediaMetadata?.artist?.toString().orEmpty(),
+                            artworkUrl = ""
+                        )
+                        val tok = listenBrainzToken
+                        cacheExecutor.execute {
+                            SwaraMediaEnhancements.submitListenBrainz(
+                                tok,
+                                tr,
+                                isPlayingNow = true
+                            )
+                        }
+                    }
+                }
                 // Pre-warm artwork bitmap immediately so Dynamic Island & Widget covers render instantly
                 mediaItem?.let { item ->
                     val url = item.mediaMetadata.artworkUri?.toString().orEmpty()
-                        .ifBlank { if (item.mediaId.isNotBlank()) "https://i.ytimg.com/vi/${item.mediaId}/hqdefault.jpg" else "" }
+                        .ifBlank {
+                            if (item.mediaId.isNotBlank()) "https://i.ytimg.com/vi/${item.mediaId}/hqdefault.jpg" else ""
+                        }
                     if (url.isNotBlank() && !artCache.containsKey(url)) {
                         imgExecutor.execute {
                             fetchSafeBitmap(url)?.let { bmp ->
@@ -508,7 +639,13 @@ class SwaraPlaybackService : MediaLibraryService() {
                     val savedPos = exo.currentPosition.coerceAtLeast(0L)
                     cacheExecutor.execute {
                         val refreshed = runCatching {
-                            runBlocking { yt.resolveAudioUrl(failedId, quality = audioQuality, preferNewPipe = true) }
+                            runBlocking {
+                                yt.resolveAudioUrl(
+                                    failedId,
+                                    quality = audioQuality,
+                                    preferNewPipe = true
+                                )
+                            }
                         }.getOrNull()?.getOrNull()
                         mainHandler.post {
                             if (player !== exo) return@post
@@ -563,14 +700,14 @@ class SwaraPlaybackService : MediaLibraryService() {
             object : MediaLibrarySession.Callback {
                 override fun onConnect(
                     session: MediaSession,
-                    controller: MediaSession.ControllerInfo,
+                    controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult =
                     MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
 
                 override fun onGetLibraryRoot(
                     session: MediaLibrarySession,
                     browser: MediaSession.ControllerInfo,
-                    params: LibraryParams?,
+                    params: LibraryParams?
                 ): ListenableFuture<LibraryResult<MediaItem>> =
                     Futures.immediateFuture(LibraryResult.ofItem(browsableItem("root", "Swara", "Music"), params))
 
@@ -580,14 +717,14 @@ class SwaraPlaybackService : MediaLibraryService() {
                     parentId: String,
                     page: Int,
                     pageSize: Int,
-                    params: LibraryParams?,
+                    params: LibraryParams?
                 ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
                     val prefs = getSharedPreferences("swara_native_prefs", MODE_PRIVATE)
                     val items: List<MediaItem> = when {
                         parentId == "root" -> {
                             val baseFolders = listOf(
                                 browsableItem("liked", "Liked Songs", "Your favorites"),
-                                browsableItem("recent", "Recently Played", "Listening history"),
+                                browsableItem("recent", "Recently Played", "Listening history")
                             )
                             val plFolders = db.loadPlaylists(prefs).map { pl ->
                                 browsableItem("pl:${pl.id}", pl.name, "${pl.tracks.size} songs")
@@ -604,7 +741,7 @@ class SwaraPlaybackService : MediaLibraryService() {
                     }
                     return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))
                 }
-            },
+            }
         )
             .setSessionActivity(sessionActivity)
             .build()
@@ -615,7 +752,9 @@ class SwaraPlaybackService : MediaLibraryService() {
             SwaraWidgetProvider.ACTION_PLAY_PAUSE -> {
                 val exo = player
                 if (exo != null) {
-                    if (exo.isPlaying) exo.pause() else {
+                    if (exo.isPlaying) {
+                        exo.pause()
+                    } else {
                         if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
                         exo.play()
                     }
@@ -674,11 +813,19 @@ class SwaraPlaybackService : MediaLibraryService() {
         if (autoQueueInFlightForId == videoId && !playNextOnAdd) return
         autoQueueInFlightForId = videoId
         cacheExecutor.execute {
-            val related = runCatching { runBlocking { yt.fetchRelatedTracks(videoId) } }.getOrDefault(emptyList())
+            val related = runCatching {
+                runBlocking { yt.fetchRelatedTracks(videoId) }
+            }.getOrDefault(emptyList())
             mainHandler.post {
                 if (player !== exo) return@post
-                val existingIds = (0 until exo.mediaItemCount).map { exo.getMediaItemAt(it).mediaId }.toSet()
-                val fresh = related.filter { it.id !in existingIds && it.browseId.isBlank() }.take(10)
+                val existingIds = (0 until exo.mediaItemCount).map {
+                    exo.getMediaItemAt(
+                        it
+                    ).mediaId
+                }.toSet()
+                val fresh = related.filter { it.id !in existingIds && it.browseId.isBlank() }.take(
+                    10
+                )
                 if (fresh.isNotEmpty()) {
                     val items = fresh.map { t ->
                         MediaItem.Builder()
@@ -729,7 +876,7 @@ class SwaraPlaybackService : MediaLibraryService() {
             exo.shuffleModeEnabled,
             exo.repeatMode,
             exo.currentPosition,
-            exo.duration,
+            exo.duration
         )
     }
 
@@ -777,9 +924,12 @@ class SwaraPlaybackService : MediaLibraryService() {
                     }
                 }
                 waveBars.add(bar)
-                addView(bar, LinearLayout.LayoutParams(dp(3), dp(h)).apply {
-                    if (idx < heights.lastIndex) marginEnd = dp(3)
-                })
+                addView(
+                    bar,
+                    LinearLayout.LayoutParams(dp(3), dp(h)).apply {
+                        if (idx < heights.lastIndex) marginEnd = dp(3)
+                    }
+                )
             }
         }
     }
@@ -790,7 +940,7 @@ class SwaraPlaybackService : MediaLibraryService() {
             intArrayOf(7, 15, 10, 17, 8),
             intArrayOf(13, 8, 17, 9, 14),
             intArrayOf(10, 17, 8, 14, 6),
-            intArrayOf(16, 10, 14, 7, 12),
+            intArrayOf(16, 10, 14, 7, 12)
         )
         val cur = frames[waveStep % frames.size]
         waveStep++
@@ -836,7 +986,12 @@ class SwaraPlaybackService : MediaLibraryService() {
                 c.drawPath(path, p)
             }
             "prev" -> {
-                c.drawRoundRect(RectF(s * 0.20f, s * 0.24f, s * 0.29f, s * 0.76f), s * 0.03f, s * 0.03f, p)
+                c.drawRoundRect(
+                    RectF(s * 0.20f, s * 0.24f, s * 0.29f, s * 0.76f),
+                    s * 0.03f,
+                    s * 0.03f,
+                    p
+                )
                 val path = Path().apply {
                     moveTo(s * 0.78f, s * 0.24f)
                     lineTo(s * 0.34f, s * 0.50f)
@@ -846,7 +1001,12 @@ class SwaraPlaybackService : MediaLibraryService() {
                 c.drawPath(path, p)
             }
             "next" -> {
-                c.drawRoundRect(RectF(s * 0.71f, s * 0.24f, s * 0.80f, s * 0.76f), s * 0.03f, s * 0.03f, p)
+                c.drawRoundRect(
+                    RectF(s * 0.71f, s * 0.24f, s * 0.80f, s * 0.76f),
+                    s * 0.03f,
+                    s * 0.03f,
+                    p
+                )
                 val path = Path().apply {
                     moveTo(s * 0.22f, s * 0.24f)
                     lineTo(s * 0.66f, s * 0.50f)
@@ -944,7 +1104,9 @@ class SwaraPlaybackService : MediaLibraryService() {
         val title = item.mediaMetadata.title?.toString().orEmpty().ifBlank { "Swara" }
         val artist = item.mediaMetadata.artist?.toString().orEmpty()
         val artUrl = item.mediaMetadata.artworkUri?.toString().orEmpty()
-            .ifBlank { if (item.mediaId.isNotBlank()) "https://i.ytimg.com/vi/${item.mediaId}/hqdefault.jpg" else "" }
+            .ifBlank {
+                if (item.mediaId.isNotBlank()) "https://i.ytimg.com/vi/${item.mediaId}/hqdefault.jpg" else ""
+            }
 
         if (islandRoot == null || lastBuiltExpanded != isIslandExpanded) {
             hideDynamicIsland()
@@ -955,11 +1117,17 @@ class SwaraPlaybackService : MediaLibraryService() {
         titleView?.text = title
         artistView?.text = artist
         val iconSize = (28 * resources.displayMetrics.density).roundToInt()
-        playPauseIcon?.setImageBitmap(drawMediaIcon(if (exo.isPlaying) "pause" else "play", iconSize))
+        playPauseIcon?.setImageBitmap(
+            drawMediaIcon(if (exo.isPlaying) "pause" else "play", iconSize)
+        )
         val subIconSize = (22 * resources.displayMetrics.density).roundToInt()
         val dimColor = Color.parseColor("#88FFFFFF")
         shuffleIcon?.setImageBitmap(
-            drawMediaIcon("shuffle", subIconSize, if (exo.shuffleModeEnabled) accentColorInt else dimColor),
+            drawMediaIcon(
+                "shuffle",
+                subIconSize,
+                if (exo.shuffleModeEnabled) accentColorInt else dimColor
+            )
         )
         val repKind = if (exo.repeatMode == Player.REPEAT_MODE_ONE) "repeat_one" else "repeat"
         val repColor = if (exo.repeatMode == Player.REPEAT_MODE_OFF) dimColor else accentColorInt
@@ -1126,7 +1294,16 @@ class SwaraPlaybackService : MediaLibraryService() {
             artistView = tvArtist
             textCol.addView(tvTitle)
             textCol.addView(tvArtist)
-            top.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            top.addView(
+                textCol,
+                LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    marginEnd = dp(8)
+                }
+            )
 
             val wf = makeWaveform(dp).apply {
                 setPadding(dp(8), dp(8), dp(6), dp(8))
@@ -1177,15 +1354,24 @@ class SwaraPlaybackService : MediaLibraryService() {
             remainView = tvRemain
 
             progRow.addView(tvElapsed)
-            progRow.addView(pb, LinearLayout.LayoutParams(0, dp(18), 1f).apply {
-                marginStart = dp(10)
-                marginEnd = dp(10)
-            })
+            progRow.addView(
+                pb,
+                LinearLayout.LayoutParams(0, dp(18), 1f).apply {
+                    marginStart = dp(10)
+                    marginEnd = dp(10)
+                }
+            )
             progRow.addView(tvRemain)
-            root.addView(progRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(14)
-                bottomMargin = dp(10)
-            })
+            root.addView(
+                progRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = dp(14)
+                    bottomMargin = dp(10)
+                }
+            )
 
             val ctrlRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1299,7 +1485,8 @@ class SwaraPlaybackService : MediaLibraryService() {
         repeatIcon = null
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
+        mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val exo = player
@@ -1317,12 +1504,14 @@ class SwaraPlaybackService : MediaLibraryService() {
             bassBoost?.release()
             presetReverb?.release()
             virtualizer?.release()
+            loudnessEnhancer?.release()
         } catch (_: Exception) {
         }
         equalizer = null
         bassBoost = null
         presetReverb = null
         virtualizer = null
+        loudnessEnhancer = null
         mediaSession?.run {
             player.release()
             release()
@@ -1403,7 +1592,12 @@ private class SquigglyIslandProgressView(ctx: android.content.Context) : View(ct
             canvas.drawPath(wavePath, activePaint)
         }
 
-        canvas.drawCircle(thumbX.coerceIn(3f * density, w - 3f * density), cy, 4f * density, thumbPaint)
+        canvas.drawCircle(
+            thumbX.coerceIn(3f * density, w - 3f * density),
+            cy,
+            4f * density,
+            thumbPaint
+        )
         if (playing) postInvalidateOnAnimation()
     }
 }

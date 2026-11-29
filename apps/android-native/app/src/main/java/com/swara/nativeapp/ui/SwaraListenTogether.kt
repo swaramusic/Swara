@@ -17,7 +17,14 @@ fun SwaraViewModel.createListenRoom() {
         repeat(10) { append(alphabet[rng.nextInt(alphabet.length)]) }
     }
     listenJob?.cancel()
-    _ui.update { it.copy(listenRoomCode = code, listenIsHost = true, listenPeerCount = 0, listenStatus = "Host aktif • Kode: $code • 0 bergabung") }
+    _ui.update {
+        it.copy(
+            listenRoomCode = code,
+            listenIsHost = true,
+            listenPeerCount = 0,
+            listenStatus = "Host aktif • Kode: $code • 0 bergabung"
+        )
+    }
     val mc = controller
     broadcastRoomState(_ui.value.currentTrack, mc?.currentPosition ?: 0L, mc?.isPlaying ?: false)
     listenJob = viewModelScope.launch(Dispatchers.IO) {
@@ -42,7 +49,9 @@ fun SwaraViewModel.createListenRoom() {
                             peers[peer] = now
                             peers.entries.removeIf { now - it.value > 50_000L }
                             val cnt = peers.size
-                            _ui.update { it.copy(listenPeerCount = cnt, listenStatus = "Host aktif • Kode: $code • $cnt bergabung") }
+                            _ui.update {
+                                it.copy(listenPeerCount = cnt, listenStatus = "Host aktif • Kode: $code • $cnt bergabung")
+                            }
                             if (ev == "join") {
                                 val cur = _ui.value.currentTrack
                                 broadcastRoomState(cur, _progress.value.first, _ui.value.isPlaying)
@@ -50,7 +59,9 @@ fun SwaraViewModel.createListenRoom() {
                         } else if (ev == "leave" && peer.isNotBlank()) {
                             peers.remove(peer)
                             val cnt = peers.size
-                            _ui.update { it.copy(listenPeerCount = cnt, listenStatus = "Host aktif • Kode: $code • $cnt bergabung") }
+                            _ui.update {
+                                it.copy(listenPeerCount = cnt, listenStatus = "Host aktif • Kode: $code • $cnt bergabung")
+                            }
                         }
                     }
                 }
@@ -65,7 +76,14 @@ fun SwaraViewModel.joinListenRoom(rawCode: String) {
     if (!safeRoomRegex.matches(code)) return
     listenJob?.cancel()
     val peerId = "p_${System.currentTimeMillis()}_${(100..999).random()}"
-    _ui.update { it.copy(listenRoomCode = code, listenIsHost = false, listenPeerCount = 0, listenStatus = "Menghubungkan ke ruang $code...") }
+    _ui.update {
+        it.copy(
+            listenRoomCode = code,
+            listenIsHost = false,
+            listenPeerCount = 0,
+            listenStatus = "Menghubungkan ke ruang $code..."
+        )
+    }
     listenJob = viewModelScope.launch(Dispatchers.IO) {
         val heartbeat = launch {
             sendPeerEvent(code, "join", peerId)
@@ -102,8 +120,9 @@ fun SwaraViewModel.joinListenRoom(rawCode: String) {
                                     playFromList(listOf(Track(vid, title, artist, img)), 0)
                                 } else if (mc != null) {
                                     if (kotlin.math.abs(mc.currentPosition - pos) > 3500) mc.seekTo(pos)
-                                    if (playing && !mc.isPlaying) mc.play()
-                                    else if (!playing && mc.isPlaying) mc.pause()
+                                    if (playing && !mc.isPlaying) {
+                                        mc.play()
+                                    } else if (!playing && mc.isPlaying) mc.pause()
                                 }
                             }
                         }
@@ -131,7 +150,14 @@ private fun SwaraViewModel.sendPeerEvent(code: String, ev: String, peerId: Strin
 
 fun SwaraViewModel.leaveListenRoom() {
     listenJob?.cancel()
-    _ui.update { it.copy(listenRoomCode = null, listenIsHost = false, listenPeerCount = 0, listenStatus = null) }
+    _ui.update {
+        it.copy(
+            listenRoomCode = null,
+            listenIsHost = false,
+            listenPeerCount = 0,
+            listenStatus = null
+        )
+    }
 }
 
 internal fun SwaraViewModel.broadcastRoomState(track: Track?, posMs: Long, playing: Boolean) {

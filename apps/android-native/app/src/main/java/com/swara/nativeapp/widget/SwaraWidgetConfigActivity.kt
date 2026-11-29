@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -65,7 +64,7 @@ class SwaraWidgetConfigActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val appWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
         setContent {
@@ -75,11 +74,14 @@ class SwaraWidgetConfigActivity : ComponentActivity() {
                     SwaraWidgetPrefs.save(this, updated)
                     SwaraWidgetProvider.refreshWithSettings(this)
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                        val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                        val result = Intent().putExtra(
+                            AppWidgetManager.EXTRA_APPWIDGET_ID,
+                            appWidgetId
+                        )
                         setResult(Activity.RESULT_OK, result)
                     }
                     finish()
-                },
+                }
             )
         }
     }
@@ -89,7 +91,7 @@ class SwaraWidgetConfigActivity : ComponentActivity() {
 @Composable
 private fun WidgetSettingsScreen(
     initial: SwaraWidgetSettings,
-    onSave: (SwaraWidgetSettings) -> Unit,
+    onSave: (SwaraWidgetSettings) -> Unit
 ) {
     var s by remember { mutableStateOf(initial) }
     val bgPage = Color(0xFF0B111E)
@@ -103,7 +105,7 @@ private fun WidgetSettingsScreen(
         0xFFF59E0B.toInt(),
         0xFFEA580C.toInt(),
         0xFFEC4899.toInt(),
-        0xFFDC2626.toInt(),
+        0xFFDC2626.toInt()
     )
 
     Surface(color = bgPage, contentColor = ink, modifier = Modifier.fillMaxSize()) {
@@ -111,7 +113,7 @@ private fun WidgetSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
             Text("Widget settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ink)
             Spacer(Modifier.height(12.dp))
@@ -120,7 +122,7 @@ private fun WidgetSettingsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 WidgetLivePreview(s)
 
@@ -128,13 +130,13 @@ private fun WidgetSettingsScreen(
                     "Size comes from the widget you picked in the widget list (4×2, 4×1, 2×2, 2×4, or 1×1). Long-press the widget to resize or tap it anytime to reopen settings.",
                     fontSize = 12.sp,
                     color = ink.copy(alpha = 0.65f),
-                    lineHeight = 17.sp,
+                    lineHeight = 17.sp
                 )
 
                 SectionTitle("Style", ink)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     WidgetStyle.entries.forEach { st ->
                         ChoiceChip(
@@ -142,7 +144,7 @@ private fun WidgetSettingsScreen(
                             selected = s.style == st,
                             cardBg = cardBg,
                             ink = ink,
-                            onClick = { s = s.copy(style = st) },
+                            onClick = { s = s.copy(style = st) }
                         )
                     }
                 }
@@ -151,14 +153,14 @@ private fun WidgetSettingsScreen(
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     ChoiceChip(
                         text = "From the cover",
                         selected = s.accentHex == null,
                         cardBg = cardBg,
                         ink = ink,
-                        onClick = { s = s.copy(accentHex = null) },
+                        onClick = { s = s.copy(accentHex = null) }
                     )
                     accentColors.forEach { hex ->
                         val selected = s.accentHex == hex
@@ -168,67 +170,112 @@ private fun WidgetSettingsScreen(
                                 .clip(CircleShape)
                                 .background(Color(hex))
                                 .then(
-                                    if (selected) Modifier.border(2.5.dp, Color.White, CircleShape)
-                                    else Modifier,
+                                    if (selected) {
+                                        Modifier.border(2.5.dp, Color.White, CircleShape)
+                                    } else {
+                                        Modifier
+                                    }
                                 )
-                                .clickable { s = s.copy(accentHex = hex) },
+                                .clickable { s = s.copy(accentHex = hex) }
                         )
                     }
                 }
 
                 Column {
-                    Text("Corner roundness: ${s.cornerRoundnessPct}%", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = ink)
+                    Text(
+                        "Corner roundness: ${s.cornerRoundnessPct}%",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = ink
+                    )
                     Slider(
                         value = s.cornerRoundnessPct.toFloat(),
                         onValueChange = { s = s.copy(cornerRoundnessPct = it.toInt()) },
                         valueRange = 0f..100f,
-                        colors = SliderDefaults.colors(thumbColor = Color(0xFF60A5FA), activeTrackColor = Color(0xFF2563EB)),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(0xFF60A5FA),
+                            activeTrackColor = Color(0xFF2563EB)
+                        )
                     )
                 }
 
                 Column {
-                    Text("Frost (cover blur): ${s.frostPct}%", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = ink)
+                    Text(
+                        "Frost (cover blur): ${s.frostPct}%",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = ink
+                    )
                     Slider(
                         value = s.frostPct.toFloat(),
                         onValueChange = { s = s.copy(frostPct = it.toInt()) },
                         valueRange = 0f..100f,
-                        colors = SliderDefaults.colors(thumbColor = Color(0xFF60A5FA), activeTrackColor = Color(0xFF2563EB)),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(0xFF60A5FA),
+                            activeTrackColor = Color(0xFF2563EB)
+                        )
                     )
                 }
 
                 SectionTitle("Cover shape", ink)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WidgetCoverShape.entries.forEach { sh ->
-                        ChoiceChip(sh.label, s.coverShape == sh, cardBg, ink) { s = s.copy(coverShape = sh) }
+                        ChoiceChip(
+                            sh.label,
+                            s.coverShape == sh,
+                            cardBg,
+                            ink
+                        ) { s = s.copy(coverShape = sh) }
                     }
                 }
 
                 SectionTitle("Text size", ink)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WidgetTextSize.entries.forEach { ts ->
-                        ChoiceChip(ts.label, s.textSize == ts, cardBg, ink) { s = s.copy(textSize = ts) }
+                        ChoiceChip(
+                            ts.label,
+                            s.textSize == ts,
+                            cardBg,
+                            ink
+                        ) { s = s.copy(textSize = ts) }
                     }
                 }
 
                 SectionTitle("Play button", ink)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WidgetPlayStyle.entries.forEach { ps ->
-                        ChoiceChip(ps.label, s.playStyle == ps, cardBg, ink) { s = s.copy(playStyle = ps) }
+                        ChoiceChip(
+                            ps.label,
+                            s.playStyle == ps,
+                            cardBg,
+                            ink
+                        ) { s = s.copy(playStyle = ps) }
                     }
                 }
 
                 ToggleRow("Show cover", s.showCover, ink) { s = s.copy(showCover = it) }
-                ToggleRow("Show progress bar", s.showProgress, ink) { s = s.copy(showProgress = it) }
+                ToggleRow(
+                    "Show progress bar",
+                    s.showProgress,
+                    ink
+                ) { s = s.copy(showProgress = it) }
                 ToggleRow("Show time", s.showTime, ink) { s = s.copy(showTime = it) }
-                ToggleRow("Show previous and next", s.showPrevNext, ink) { s = s.copy(showPrevNext = it) }
+                ToggleRow(
+                    "Show previous and next",
+                    s.showPrevNext,
+                    ink
+                ) { s = s.copy(showPrevNext = it) }
                 Spacer(Modifier.height(8.dp))
             }
 
             Button(
                 onClick = { onSave(s) },
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF2563EB),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 Text("Done", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
@@ -245,27 +292,44 @@ private fun WidgetLivePreview(s: SwaraWidgetSettings) {
     val bgBrush = when (s.style) {
         WidgetStyle.LIGHT -> Brush.linearGradient(listOf(Color(0xFFF3F4F6), Color(0xFFE5E7EB)))
         WidgetStyle.DARK -> Brush.linearGradient(listOf(Color(0xFF111827), Color(0xFF0F172A)))
-        WidgetStyle.CLEAR_GLASS -> Brush.linearGradient(listOf(accent.copy(alpha = 0.45f), Color(0x660F172A)))
+        WidgetStyle.CLEAR_GLASS -> Brush.linearGradient(
+            listOf(accent.copy(alpha = 0.45f), Color(0x660F172A))
+        )
         WidgetStyle.COVER_COLOUR -> Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.45f)))
-        WidgetStyle.GLASS -> Brush.linearGradient(listOf(Color(0xCC1E293B), accent.copy(alpha = 0.55f)))
+        WidgetStyle.GLASS -> Brush.linearGradient(
+            listOf(Color(0xCC1E293B), accent.copy(alpha = 0.55f))
+        )
     }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF785A28), Color(0xFF3E2D14))))
-            .padding(14.dp),
+            .padding(14.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(cornerDp))
                 .background(bgBrush)
-                .border(1.dp, if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.25f), RoundedCornerShape(cornerDp))
+                .border(
+                    1.dp,
+                    if (isLight) {
+                        Color.Black.copy(
+                            alpha = 0.12f
+                        )
+                    } else {
+                        Color.White.copy(alpha = 0.25f)
+                    },
+                    RoundedCornerShape(cornerDp)
+                )
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (s.showCover) {
                     val coverShape = when (s.coverShape) {
                         WidgetCoverShape.CIRCLE -> CircleShape
@@ -273,53 +337,98 @@ private fun WidgetLivePreview(s: SwaraWidgetSettings) {
                         WidgetCoverShape.ROUNDED -> RoundedCornerShape(10.dp)
                     }
                     Box(
-                        modifier = Modifier.size(46.dp).clip(coverShape).background(Color.White.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(
+                            46.dp
+                        ).clip(coverShape).background(Color.White.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Default.MusicNote, contentDescription = null, tint = textColor)
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Song title", fontWeight = FontWeight.Bold, fontSize = s.textSize.titleSp.sp, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Artist name", fontSize = s.textSize.artistSp.sp, color = textColor.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Song title",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = s.textSize.titleSp.sp,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Artist name",
+                        fontSize = s.textSize.artistSp.sp,
+                        color = textColor.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (s.showPrevNext) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = textColor, modifier = Modifier.size(22.dp))
+                    Icon(
+                        Icons.Default.SkipPrevious,
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
                 Box(
                     modifier = Modifier
                         .size(34.dp)
                         .then(
-                            if (s.playStyle == WidgetPlayStyle.ROUND) Modifier.clip(CircleShape).background(Color.White)
-                            else Modifier,
+                            if (s.playStyle == WidgetPlayStyle.ROUND) {
+                                Modifier.clip(CircleShape).background(Color.White)
+                            } else {
+                                Modifier
+                            }
                         ),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Default.PlayArrow,
                         contentDescription = null,
                         tint = if (s.playStyle == WidgetPlayStyle.ROUND) Color.Black else textColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 if (s.showPrevNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = null, tint = textColor, modifier = Modifier.size(22.dp))
+                    Icon(
+                        Icons.Default.SkipNext,
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
             if (s.showProgress || s.showTime) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (s.showTime) Text("1:10", fontSize = 10.sp, color = textColor.copy(alpha = 0.72f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (s.showTime) {
+                        Text(
+                            "1:10",
+                            fontSize = 10.sp,
+                            color = textColor.copy(alpha = 0.72f)
+                        )
+                    }
                     if (s.showProgress) {
                         LinearProgressIndicator(
                             progress = { 0.38f },
-                            modifier = Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(50)),
+                            modifier = Modifier.weight(
+                                1f
+                            ).height(3.dp).clip(RoundedCornerShape(50)),
                             color = textColor,
-                            trackColor = textColor.copy(alpha = 0.25f),
+                            trackColor = textColor.copy(alpha = 0.25f)
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
-                    if (s.showTime) Text("3:20", fontSize = 10.sp, color = textColor.copy(alpha = 0.72f))
+                    if (s.showTime) {
+                        Text(
+                            "3:20",
+                            fontSize = 10.sp,
+                            color = textColor.copy(alpha = 0.72f)
+                        )
+                    }
                 }
             }
         }
@@ -337,20 +446,20 @@ private fun ChoiceChip(
     selected: Boolean,
     cardBg: Color,
     ink: Color,
-    onClick: () -> Unit,
+    onClick: () -> Unit
 ) {
     Surface(
         color = if (selected) Color(0xFF2563EB).copy(alpha = 0.26f) else cardBg,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, if (selected) Color(0xFF60A5FA) else ink.copy(alpha = 0.14f)),
-        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
     ) {
         Text(
             text,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = ink,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
         )
     }
 }
@@ -360,7 +469,7 @@ private fun ToggleRow(label: String, checked: Boolean, ink: Color, onChange: (Bo
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, fontSize = 15.sp, color = ink)
         Switch(checked = checked, onCheckedChange = onChange)
