@@ -78,6 +78,7 @@ internal var TextInk by mutableStateOf(Color(0xFFF2F1E8))
 internal var LangCode by mutableStateOf("en")
 internal val S: LangStrings get() = stringsFor(LangCode)
 internal var widgetRouteOverride by mutableStateOf<String?>(null)
+internal var deepLinkOverride by mutableStateOf<Uri?>(null)
 internal val MOOD_CHIPS = listOf("Semua", "Santai", "Energi", "Fokus", "Romantis", "Galau")
 internal val SEARCH_SUGGESTIONS = listOf("Pop", "Lo-fi", "Acoustic", "Chill", "Remix")
 
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         widgetRouteOverride = intent.getStringExtra("swara_widget_route")
+        deepLinkOverride = intent.data
     }
 
     override fun onStart() {
@@ -545,7 +547,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
     val state by vm.ui.collectAsState()
     var activeTab by remember { mutableStateOf(NavTab.HOME) }
     val activityIntent = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.intent
-    LaunchedEffect(widgetRouteOverride, activityIntent) {
+    LaunchedEffect(widgetRouteOverride, deepLinkOverride, activityIntent) {
         val route = widgetRouteOverride ?: activityIntent?.getStringExtra("swara_widget_route")
         when (route) {
             "library" -> activeTab = NavTab.LIBRARY
@@ -553,6 +555,17 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
         }
         widgetRouteOverride = null
         activityIntent?.removeExtra("swara_widget_route")
+
+        val dl = deepLinkOverride ?: activityIntent?.data
+        if (dl != null && dl.scheme == "swara") {
+            val seg = dl.pathSegments.firstOrNull().orEmpty()
+            when (dl.host) {
+                "track" -> if (seg.isNotBlank()) vm.playTrackById(seg)
+                "room" -> if (seg.isNotBlank()) vm.joinListenRoom(seg)
+            }
+            deepLinkOverride = null
+            activityIntent?.data = null
+        }
     }
     var searchQuery by remember { mutableStateOf("") }
     var showFullscreen by remember { mutableStateOf(false) }
@@ -1030,7 +1043,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 recent = state.recentTracks,
                                 downloaded = state.downloadedTracks,
                                 localTracks = state.localTracks,
-                                playlists = state.playlists,
+                                playlists = vm.buildSmartPlaylists() + state.playlists,
                                 followedArtists = state.followedArtists,
                                 artistImages = state.artistImages,
                                 likedIds = likedIds,
@@ -2268,7 +2281,12 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         onOpenMenu = { showSongMenuSheet = true },
                         ambientMode = ambientMode,
                         onToggleAmbient = { ambientMode = !ambientMode },
-                        onToggleRomanizeLyrics = { vm.setRomanizeLyrics(!state.romanizeLyrics) }
+                        onToggleRomanizeLyrics = { vm.setRomanizeLyrics(!state.romanizeLyrics) },
+                        videoModeEnabled = state.videoModeEnabled,
+                        videoMaxHeight = state.videoMaxHeight,
+                        playerController = vm.mediaController,
+                        onToggleVideoMode = { vm.setVideoMode(it) },
+                        onSelectVideoHeight = { vm.setVideoMaxHeight(it) },
                     )
                 }
             }

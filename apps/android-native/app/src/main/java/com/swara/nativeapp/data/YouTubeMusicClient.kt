@@ -1106,6 +1106,27 @@ class YouTubeMusicClient {
         Result.failure(Exception("Audio tidak tersedia: $vrError"))
     }
 
+    suspend fun resolveVideoUrl(
+        videoId: String,
+        maxHeight: Int = 720,
+        hl: String = "id",
+        gl: String = "ID",
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            initNewPipeIfNeeded()
+            val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            extractor.fetchPage()
+            val muxed = extractor.videoStreams.filter { !it.isVideoOnly && !it.content.isNullOrBlank() }
+            val chosen = muxed.filter { it.height <= maxHeight }.maxByOrNull { it.height }
+                ?: muxed.minByOrNull { it.height }
+            if (chosen != null && !chosen.content.isNullOrBlank()) {
+                return@withContext Result.success(chosen.content)
+            }
+        } catch (_: Exception) {
+        }
+        resolveAudioUrl(videoId, hl = hl, gl = gl)
+    }
+
     private fun webRemixContext(hl: String, gl: String): JSONObject = JSONObject().apply {
         put(
             "client",

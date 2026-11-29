@@ -197,6 +197,16 @@ class SwaraPlaybackService : MediaLibraryService() {
         @Volatile
         var listenBrainzToken: String = ""
 
+        @Volatile
+        var videoModeEnabled: Boolean = false
+
+        @Volatile
+        var videoMaxHeight: Int = 720
+
+        fun clearStreamUrl(videoId: String) {
+            activeService?.streamCache?.remove(videoId)
+        }
+
         @OptIn(UnstableApi::class)
         fun applySkipSilence(enabled: Boolean) {
             skipSilenceEnabled = enabled
@@ -500,6 +510,14 @@ class SwaraPlaybackService : MediaLibraryService() {
             }
             if (!safeIdRegex.matches(videoId)) {
                 throw IOException("ID trek tidak valid")
+            }
+            if (videoModeEnabled) {
+                val url = streamCache[videoId] ?: runBlocking {
+                    yt.resolveVideoUrl(videoId, maxHeight = videoMaxHeight)
+                }
+                    .getOrElse { throw IOException(it.message ?: "Video tidak tersedia", it) }
+                    .also { streamCache[videoId] = it }
+                return@Factory spec.withUri(Uri.parse(url))
             }
             val downloadsDir = java.io.File(filesDir, "downloads")
             val offlineFile = java.io.File(downloadsDir, "$videoId.m4a")

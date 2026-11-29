@@ -246,7 +246,12 @@ internal fun FullscreenPlayerOverlay(
     onOpenMenu: () -> Unit,
     ambientMode: Boolean,
     onToggleAmbient: () -> Unit,
-    onToggleRomanizeLyrics: () -> Unit
+    onToggleRomanizeLyrics: () -> Unit,
+    videoModeEnabled: Boolean = false,
+    videoMaxHeight: Int = 720,
+    playerController: Player? = null,
+    onToggleVideoMode: (Boolean) -> Unit = {},
+    onSelectVideoHeight: (Int) -> Unit = {},
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var isVinylMode by remember { mutableStateOf(false) }
@@ -322,6 +327,24 @@ internal fun FullscreenPlayerOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Surface(
+                        color = if (videoModeEnabled) Color.White.copy(alpha = 0.24f) else glassBg,
+                        shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (videoModeEnabled) Color.White.copy(alpha = 0.72f) else glassBorder.let { Color.White.copy(alpha = 0.18f) }
+                        ),
+                        modifier = Modifier.size(42.dp).clip(CircleShape).clickable { onToggleVideoMode(!videoModeEnabled) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (videoModeEnabled) Icons.Default.MusicNote else Icons.Default.Videocam,
+                                contentDescription = "Toggle Video Mode",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
                     Surface(
                         color = if (romanizeLyrics) Color.White.copy(alpha = 0.24f) else glassBg,
                         shape = CircleShape,
@@ -423,6 +446,40 @@ internal fun FullscreenPlayerOverlay(
                 ) {
                     when (activeTab) {
                         PlayerTab.SONG -> {
+                            if (videoModeEnabled && playerController != null && !track.id.startsWith("loc_")) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    androidx.compose.ui.viewinterop.AndroidView(
+                                        factory = { c ->
+                                            androidx.media3.ui.PlayerView(c).apply {
+                                                useController = false
+                                                player = playerController
+                                            }
+                                        },
+                                        update = { it.player = playerController },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 9f)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(Color.Black)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(360, 480, 720, 1080).forEach { h ->
+                                            val sel = videoMaxHeight == h
+                                            Surface(
+                                                color = if (sel) primaryColor else glassBg,
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelectVideoHeight(h) }
+                                            ) {
+                                                Text("${h}p", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
                             val coverInteraction =
                                 remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                             Box(
@@ -497,6 +554,7 @@ internal fun FullscreenPlayerOverlay(
                                             )
                                     )
                                 }
+                            }
                             }
                         }
                         PlayerTab.LYRICS -> {

@@ -118,6 +118,8 @@ data class SwaraUiState(
     val listenBrainzToken: String = "",
     val contentFilterMode: String = "all",
     val filterAiContent: Boolean = false,
+    val videoModeEnabled: Boolean = false,
+    val videoMaxHeight: Int = 720,
     val errorMessage: String? = null
 )
 
@@ -283,6 +285,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startProgressLoop() {
         viewModelScope.launch {
+            var tick = 0
             while (true) {
                 controller?.let { mc ->
                     if (mc.isPlaying) {
@@ -290,6 +293,13 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                         val dur = mc.duration.coerceAtLeast(0L)
                         if (pos != _progress.value.first || dur != _progress.value.second) {
                             _progress.value = pos to dur
+                        }
+                        if (++tick % 10 == 0 && dur > 600_000L) {
+                            val tid = mc.currentMediaItem?.mediaId
+                            if (!tid.isNullOrBlank()) {
+                                val saved = if (pos in 15_000L..(dur - 15_000L)) pos else 0L
+                                prefs.edit().putLong("resume_pos_$tid", saved).apply()
+                            }
                         }
                     }
                 }
@@ -682,6 +692,64 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    val mediaController: MediaController?
+        get() = controller
+
+    fun playTrackById(videoId: String) {
+        val clean = videoId.trim()
+        if (!safeIdRegex.matches(clean)) return
+        viewModelScope.launch {
+            val hit = runCatching { yt.searchTracks(clean, hl = _ui.value.language, gl = _ui.value.country).firstOrNull() }.getOrNull()
+                ?: Track(clean, "Swara Track", "YouTube Music", "https://i.ytimg.com/vi/$clean/hqdefault.jpg")
+            repeat(20) { if (controller == null) delay(250) }
+            playFromList(listOf(hit), 0)
+        }
+    }
+
+    fun setVideoMode(enabled: Boolean) {
+        SwaraPlaybackService.videoModeEnabled = enabled
+        _ui.update { it.copy(videoModeEnabled = enabled) }
+        reloadCurrentStreamForVideoMode()
+    }
+
+    fun setVideoMaxHeight(height: Int) {
+        val h = if (height in listOf(360, 480, 720, 1080)) height else 720
+        SwaraPlaybackService.videoMaxHeight = h
+        _ui.update { it.copy(videoMaxHeight = h) }
+        if (_ui.value.videoModeEnabled) reloadCurrentStreamForVideoMode()
+    }
+
+    private fun reloadCurrentStreamForVideoMode() {
+        val mc = controller ?: return
+        val cur = mc.currentMediaItem ?: return
+        if (cur.mediaId.startsWith("loc_")) return
+        val savedPos = mc.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = mc.isPlaying
+        SwaraPlaybackService.clearStreamUrl(cur.mediaId)
+        val items = (0 until mc.mediaItemCount).map { mc.getMediaItemAt(it) }
+        val idx = mc.currentMediaItemIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        mc.setMediaItems(items, idx, savedPos)
+        mc.prepare()
+        if (wasPlaying) mc.play()
+    }
+
+    fun buildSmartPlaylists(): List<UserPlaylist> {
+        val st = _ui.value
+        val out = mutableListOf<UserPlaylist>()
+        val top = st.topSongs.map { it.first }
+        if (top.isNotEmpty()) {
+            out.add(UserPlaylist("smart_top", "Most Played", top, top.first().artworkUrl))
+        }
+        if (st.recentTracks.isNotEmpty()) {
+            out.add(UserPlaylist("smart_recent", "Recently Played", st.recentTracks, st.recentTracks.first().artworkUrl))
+        }
+        val offline = (st.downloadedTracks + st.localTracks).distinctBy { it.id }
+        if (offline.isNotEmpty()) {
+            out.add(UserPlaylist("smart_offline", "Offline Ready", offline, offline.first().artworkUrl))
+        }
+        return out
+    }
+
     fun playFromList(tracks: List<Track>, index: Int) {
         if (index !in tracks.indices) return
         val mc =
@@ -690,7 +758,8 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
         _ui.update { it.copy(errorMessage = null) }
-        mc.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
+        val startMs = if (tracks.size == 1) prefs.getLong("resume_pos_${tracks[0].id}", 0L).coerceAtLeast(0L) else 0L
+        mc.setMediaItems(tracks.map { it.toMediaItem() }, index, startMs)
         mc.prepare()
         mc.play()
         // Pre-warm next 2 tracks in queue for zero-wait transitions
