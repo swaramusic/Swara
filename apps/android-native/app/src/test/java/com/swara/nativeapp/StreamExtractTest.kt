@@ -9,7 +9,10 @@ import org.junit.Test
 class StreamExtractTest {
     @Test
     fun resolvesAudioWithoutLogin() = runBlocking {
-        assumeFalse("Skip live YouTube network check on CI datacenter IPs", System.getenv("CI") == "true")
+        assumeFalse(
+            "Skip live YouTube network check on CI datacenter IPs",
+            System.getenv("CI") == "true"
+        )
         val yt = YouTubeMusicClient()
         val res1 = yt.resolveAudioUrl("dQw4w9WgXcQ")
         println("dQw4w9WgXcQ -> $res1")

@@ -148,7 +148,7 @@ data class LangStrings(
     val enableSongCache: String = "Enable song cache",
     val maxSongCacheSize: String = "Max song cache size",
     val clearSongCache: String = "Clear song cache",
-    val clearBtn: String = "Clear",
+    val clearBtn: String = "Clear"
 )
 
 private val EN_STRINGS = LangStrings(
@@ -270,7 +270,7 @@ private val EN_STRINGS = LangStrings(
     shareLabel = "Share",
     importDevice = "Import Audio (FLAC/MP3)",
     localFiles = "On This Device",
-    shareStoryCard = "Share Story Card",
+    shareStoryCard = "Share Story Card"
 )
 
 private val ID_STRINGS = LangStrings(
@@ -421,7 +421,7 @@ private val ID_STRINGS = LangStrings(
     enableSongCache = "Aktifkan cache lagu",
     maxSongCacheSize = "Ukuran maksimal cache lagu",
     clearSongCache = "Bersihkan cache lagu",
-    clearBtn = "Hapus",
+    clearBtn = "Hapus"
 )
 
 fun stringsFor(langCode: String): LangStrings = when {
@@ -442,7 +442,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         sleepTimerOff = "スリープタイマー: オフ", sleepTimerLabel = "スリープタイマー",
         soundStyleTitle = "サウンドスタイル", speedPitch = "速度と音程", roomReverb = "残響 (リバーブ)", reset = "リセット", done = "完了",
         moreLike = "おすすめ:", mixedForYou = "あなたへのミックス", albumForYou = "おすすめアルバム", newRelease = "新着リリース",
-        trendingForYou = "急上昇の曲", topSongs = "トップソング", topSongsGlobal = "世界のトップソング", topArtistsShelf = "トップアーティスト",
+        trendingForYou = "急上昇の曲", topSongs = "トップソング", topSongsGlobal = "世界のトップソング", topArtistsShelf = "トップアーティスト"
     )
     langCode.startsWith("ko", ignoreCase = true) -> EN_STRINGS.copy(
         home = "홈", explore = "탐색", library = "보관함", stats = "통계", settings = "설정",
@@ -460,7 +460,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         sleepTimerOff = "취침 타이머: 꺼짐", sleepTimerLabel = "취침 타이머",
         soundStyleTitle = "사운드 스타일", speedPitch = "속도 및 음높이", roomReverb = "공간 울림", reset = "초기화", done = "완료",
         moreLike = "비슷한 음악:", mixedForYou = "맞춤 믹스", albumForYou = "맞춤 앨범", newRelease = "최신 발매",
-        trendingForYou = "인기 급상승", topSongs = "인기 차트", topSongsGlobal = "글로벌 인기 차트", topArtistsShelf = "인기 아티스트",
+        trendingForYou = "인기 급상승", topSongs = "인기 차트", topSongsGlobal = "글로벌 인기 차트", topArtistsShelf = "인기 아티스트"
     )
     langCode.startsWith("zh", ignoreCase = true) -> EN_STRINGS.copy(
         home = "首页", explore = "发现", library = "音乐库", stats = "统计", settings = "设置",
@@ -478,7 +478,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         sleepTimerOff = "定时关闭: 已关闭", sleepTimerLabel = "定时关闭",
         soundStyleTitle = "音效风格", speedPitch = "速度与音调", roomReverb = "空间混响", reset = "重置", done = "完成",
         moreLike = "更多类似", mixedForYou = "为你推荐", albumForYou = "为你精选专辑", newRelease = "新歌速递",
-        trendingForYou = "热门趋势", topSongs = "热门歌曲", topSongsGlobal = "全球热门歌曲", topArtistsShelf = "热门艺人",
+        trendingForYou = "热门趋势", topSongs = "热门歌曲", topSongsGlobal = "全球热门歌曲", topArtistsShelf = "热门艺人"
     )
     langCode.startsWith("es", ignoreCase = true) -> EN_STRINGS.copy(
         home = "Inicio", explore = "Explorar", library = "Biblioteca", stats = "Estadísticas", settings = "Ajustes",
@@ -495,7 +495,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "Escuchar juntos", soundStyleBtn = "Estilo de sonido", eqBtn = "Ecualizador",
         reset = "Restablecer", done = "Listo", speedPitch = "Velocidad y tono", roomReverb = "Reverberación",
         moreLike = "Similar a", mixedForYou = "Mix para ti", albumForYou = "Álbumes para ti", newRelease = "Novedades",
-        trendingForYou = "Tendencias para ti", topSongs = "Top Canciones", topSongsGlobal = "Top Global", topArtistsShelf = "Top Artistas",
+        trendingForYou = "Tendencias para ti", topSongs = "Top Canciones", topSongsGlobal = "Top Global", topArtistsShelf = "Top Artistas"
     )
     langCode.startsWith("fr", ignoreCase = true) -> EN_STRINGS.copy(
         home = "Accueil", explore = "Explorer", library = "Bibliothèque", stats = "Stats", settings = "Paramètres",
@@ -512,7 +512,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "Écouter ensemble", soundStyleBtn = "Style sonore", eqBtn = "Égaliseur",
         reset = "Réinitialiser", done = "Terminé", speedPitch = "Vitesse et tonalité", roomReverb = "Réverbération",
         moreLike = "Similaire à", mixedForYou = "Mix pour vous", albumForYou = "Albums pour vous", newRelease = "Nouveautés",
-        trendingForYou = "Tendances", topSongs = "Top Titres", topSongsGlobal = "Top Mondial", topArtistsShelf = "Top Artistes",
+        trendingForYou = "Tendances", topSongs = "Top Titres", topSongsGlobal = "Top Mondial", topArtistsShelf = "Top Artistes"
     )
     langCode.startsWith("de", ignoreCase = true) -> EN_STRINGS.copy(
         home = "Start", explore = "Entdecken", library = "Mediathek", stats = "Statistik", settings = "Einstellungen",
@@ -529,7 +529,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "Zusammen hören", soundStyleBtn = "Klangstil", eqBtn = "Equalizer",
         reset = "Zurücksetzen", done = "Fertig", speedPitch = "Tempo & Tonhöhe", roomReverb = "Raumhall",
         moreLike = "Ähnlich wie", mixedForYou = "Mix für dich", albumForYou = "Alben für dich", newRelease = "Neuerscheinungen",
-        trendingForYou = "Trends für dich", topSongs = "Top-Songs", topSongsGlobal = "Weltweite Top-Songs", topArtistsShelf = "Top-Künstler",
+        trendingForYou = "Trends für dich", topSongs = "Top-Songs", topSongsGlobal = "Weltweite Top-Songs", topArtistsShelf = "Top-Künstler"
     )
     langCode.startsWith("pt", ignoreCase = true) -> EN_STRINGS.copy(
         home = "Início", explore = "Explorar", library = "Biblioteca", stats = "Estatísticas", settings = "Configurações",
@@ -545,7 +545,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "Ouvir juntos", soundStyleBtn = "Estilo de som", eqBtn = "Equalizador",
         reset = "Redefinir", done = "Concluir", speedPitch = "Velocidade e tom", roomReverb = "Reverberação",
         moreLike = "Parecido com", mixedForYou = "Mix para você", albumForYou = "Álbuns para você", newRelease = "Lançamentos",
-        trendingForYou = "Em alta para você", topSongs = "Top Músicas", topSongsGlobal = "Top Global", topArtistsShelf = "Top Artistas",
+        trendingForYou = "Em alta para você", topSongs = "Top Músicas", topSongsGlobal = "Top Global", topArtistsShelf = "Top Artistas"
     )
     langCode.startsWith("ar", ignoreCase = true) -> EN_STRINGS.copy(
         home = "الرئيسية", explore = "استكشاف", library = "المكتبة", stats = "الإحصائيات", settings = "الإعدادات",
@@ -561,7 +561,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "الاستماع معاً", soundStyleBtn = "نمط الصوت", eqBtn = "معادل الصوت",
         reset = "إعادة ضبط", done = "تم", speedPitch = "السرعة والنغمة", roomReverb = "الصدى",
         moreLike = "مشابه لـ", mixedForYou = "مختارات لك", albumForYou = "ألبومات لك", newRelease = "إصدارات جديدة",
-        trendingForYou = "الأكثر رواجاً", topSongs = "أفضل الأغاني", topSongsGlobal = "الأفضل عالمياً", topArtistsShelf = "أفضل الفنانين",
+        trendingForYou = "الأكثر رواجاً", topSongs = "أفضل الأغاني", topSongsGlobal = "الأفضل عالمياً", topArtistsShelf = "أفضل الفنانين"
     )
     langCode.startsWith("hi", ignoreCase = true) -> EN_STRINGS.copy(
         home = "होम", explore = "खोजें", library = "लाइब्रेरी", stats = "आँकड़े", settings = "सेटिंग्स",
@@ -577,7 +577,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "साथ सुनें", soundStyleBtn = "साउंड स्टाइल", eqBtn = "इक्वलाइज़र",
         reset = "रीसेट", done = "पूर्ण", speedPitch = "गति और पिच", roomReverb = "रिवर्ब",
         moreLike = "इसके जैसा:", mixedForYou = "आपके लिए मिक्स", albumForYou = "आपके लिए एल्बम", newRelease = "नए रिलीज़",
-        trendingForYou = "ट्रेंडिंग गाने", topSongs = "शीर्ष गाने", topSongsGlobal = "ग्लोबल टॉप गाने", topArtistsShelf = "शीर्ष कलाकार",
+        trendingForYou = "ट्रेंडिंग गाने", topSongs = "शीर्ष गाने", topSongsGlobal = "ग्लोबल टॉप गाने", topArtistsShelf = "शीर्ष कलाकार"
     )
     langCode.startsWith("th", ignoreCase = true) -> EN_STRINGS.copy(
         home = "หน้าแรก", explore = "สำรวจ", library = "คลังเพลง", stats = "สถิติ", settings = "ตั้งค่า",
@@ -593,7 +593,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "ฟังด้วยกัน", soundStyleBtn = "สไตล์เสียง", eqBtn = "อีควอไลเซอร์",
         reset = "รีเซ็ต", done = "เสร็จสิ้น", speedPitch = "ความเร็วและระดับเสียง", roomReverb = "เสียงก้อง",
         moreLike = "คล้ายกับ", mixedForYou = "มิกซ์สำหรับคุณ", albumForYou = "อัลบั้มสำหรับคุณ", newRelease = "เพลงใหม่",
-        trendingForYou = "เพลงฮิตสำหรับคุณ", topSongs = "เพลงยอดนิยม", topSongsGlobal = "เพลงยอดนิยมโลก", topArtistsShelf = "ศิลปินยอดนิยม",
+        trendingForYou = "เพลงฮิตสำหรับคุณ", topSongs = "เพลงยอดนิยม", topSongsGlobal = "เพลงยอดนิยมโลก", topArtistsShelf = "ศิลปินยอดนิยม"
     )
     langCode.startsWith("vi", ignoreCase = true) -> EN_STRINGS.copy(
         home = "Trang chủ", explore = "Khám phá", library = "Thư viện", stats = "Thống kê", settings = "Cài đặt",
@@ -609,7 +609,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "Nghe cùng nhau", soundStyleBtn = "Kiểu âm thanh", eqBtn = "Bộ chỉnh âm",
         reset = "Đặt lại", done = "Xong", speedPitch = "Tốc độ & Cao độ", roomReverb = "Độ vang",
         moreLike = "Tương tự", mixedForYou = "Mix cho bạn", albumForYou = "Album cho bạn", newRelease = "Phát hành mới",
-        trendingForYou = "Thịnh hành cho bạn", topSongs = "Top Bài Hát", topSongsGlobal = "Top Toàn Cầu", topArtistsShelf = "Top Nghệ Sĩ",
+        trendingForYou = "Thịnh hành cho bạn", topSongs = "Top Bài Hát", topSongsGlobal = "Top Toàn Cầu", topArtistsShelf = "Top Nghệ Sĩ"
     )
     langCode.startsWith("tr", ignoreCase = true) -> EN_STRINGS.copy(
         home = "Ana Sayfa", explore = "Keşfet", library = "Kitaplık", stats = "İstatistik", settings = "Ayarlar",
@@ -625,7 +625,7 @@ fun stringsFor(langCode: String): LangStrings = when {
         listenTogether = "Birlikte Dinle", soundStyleBtn = "Ses Stili", eqBtn = "Ekolayzer",
         reset = "Sıfırla", done = "Tamam", speedPitch = "Hız ve perde", roomReverb = "Yankı",
         moreLike = "Benzer:", mixedForYou = "Senin İçin Mix", albumForYou = "Senin İçin Albümler", newRelease = "Yeni Çıkanlar",
-        trendingForYou = "Trend Şarkılar", topSongs = "En İyi Şarkılar", topSongsGlobal = "Küresel En İyiler", topArtistsShelf = "En İyi Sanatçılar",
+        trendingForYou = "Trend Şarkılar", topSongs = "En İyi Şarkılar", topSongsGlobal = "Küresel En İyiler", topArtistsShelf = "En İyi Sanatçılar"
     )
     else -> EN_STRINGS
 }
@@ -633,9 +633,12 @@ fun stringsFor(langCode: String): LangStrings = when {
 fun romanizeLyricLine(text: String): String? {
     var hasCjkOrHangul = false
     val sb = StringBuilder(text.length * 2)
-    val ini = arrayOf("g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h")
-    val med = arrayOf("a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i")
-    val fin = arrayOf("", "k", "k", "ks", "n", "nj", "nh", "t", "l", "lk", "lm", "lb", "ls", "lt", "lp", "lh", "m", "p", "ps", "t", "t", "ng", "t", "t", "k", "t", "p", "t")
+    val ini =
+        arrayOf("g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h")
+    val med =
+        arrayOf("a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i")
+    val fin =
+        arrayOf("", "k", "k", "ks", "n", "nj", "nh", "t", "l", "lk", "lm", "lb", "ls", "lt", "lp", "lh", "m", "p", "ps", "t", "t", "ng", "t", "t", "k", "t", "p", "t")
     val kanaMap = mapOf(
         'あ' to "a", 'い' to "i", 'う' to "u", 'え' to "e", 'お' to "o",
         'か' to "ka", 'き' to "ki", 'く' to "ku", 'け' to "ke", 'こ' to "ko",

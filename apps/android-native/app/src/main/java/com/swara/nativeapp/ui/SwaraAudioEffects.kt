@@ -84,3 +84,21 @@ fun SwaraViewModel.setCrossfadeSeconds(seconds: Int) {
     SwaraPlaybackService.crossfadeSeconds = s
     _ui.update { it.copy(crossfadeSeconds = s) }
 }
+
+fun SwaraViewModel.setSkipSilence(enabled: Boolean) {
+    prefs.edit().putBoolean("skip_silence", enabled).apply()
+    SwaraPlaybackService.applySkipSilence(enabled)
+    _ui.update { it.copy(skipSilenceEnabled = enabled) }
+}
+
+fun SwaraViewModel.setAudioNormalization(enabled: Boolean) {
+    prefs.edit().putBoolean("audio_norm", enabled).apply()
+    SwaraPlaybackService.applyLoudnessNormalization(enabled)
+    _ui.update { it.copy(audioNormalizationEnabled = enabled) }
+}
+
+fun SwaraViewModel.setSponsorBlock(enabled: Boolean) {
+    prefs.edit().putBoolean("sponsor_block", enabled).apply()
+    SwaraPlaybackService.sponsorBlockEnabled = enabled
+    _ui.update { it.copy(sponsorBlockEnabled = enabled) }
+}

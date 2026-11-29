@@ -109,7 +109,15 @@ data class SwaraUiState(
     val songCacheEnabled: Boolean = true,
     val maxSongCacheMb: Int = 1126,
     val romanizeLyrics: Boolean = false,
+    val translateLyrics: Boolean = false,
     val crossfadeSeconds: Int = 0,
+    val skipSilenceEnabled: Boolean = false,
+    val audioNormalizationEnabled: Boolean = false,
+    val sponsorBlockEnabled: Boolean = true,
+    val listenBrainzEnabled: Boolean = false,
+    val listenBrainzToken: String = "",
+    val contentFilterMode: String = "all",
+    val filterAiContent: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -188,9 +196,27 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                     SwaraPlaybackService.maxSongCacheMb = it
                 },
                 romanizeLyrics = prefs.getBoolean("romanize_lyrics", false),
+                translateLyrics = prefs.getBoolean("translate_lyrics", false),
                 crossfadeSeconds = prefs.getInt("crossfade_sec", 0).also {
                     SwaraPlaybackService.crossfadeSeconds = it
                 },
+                skipSilenceEnabled = prefs.getBoolean("skip_silence", false).also {
+                    SwaraPlaybackService.skipSilenceEnabled = it
+                },
+                audioNormalizationEnabled = prefs.getBoolean("audio_norm", false).also {
+                    SwaraPlaybackService.audioNormalizationEnabled = it
+                },
+                sponsorBlockEnabled = prefs.getBoolean("sponsor_block", true).also {
+                    SwaraPlaybackService.sponsorBlockEnabled = it
+                },
+                listenBrainzEnabled = prefs.getBoolean("listenbrainz_enabled", false).also {
+                    SwaraPlaybackService.listenBrainzEnabled = it
+                },
+                listenBrainzToken = (prefs.getString("listenbrainz_token", "") ?: "").also {
+                    SwaraPlaybackService.listenBrainzToken = it
+                },
+                contentFilterMode = prefs.getString("content_filter_mode", "all") ?: "all",
+                filterAiContent = prefs.getBoolean("filter_ai_content", false),
                 downloadTreeUri = prefs.getString("download_tree_uri", "") ?: ""
             )
         )
@@ -448,7 +474,9 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                             gl = gl
                         ).filter { it.browseId.isBlank() }
                         if (moodTracks.isNotEmpty()) {
-                            listOf(Shelf("Trending $enMood • $countryName", moodTracks, isList = true))
+                            listOf(
+                                Shelf("Trending $enMood • $countryName", moodTracks, isList = true)
+                            )
                         } else {
                             emptyList()
                         }
@@ -590,7 +618,12 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(isSearching = true, errorMessage = null) }
                 try {
                     val q = query.trim()
-                    val tracks = yt.searchTracks(q, hl = _ui.value.language, gl = _ui.value.country)
+                    val rawTracks = yt.searchTracks(q, hl = _ui.value.language, gl = _ui.value.country)
+                    val tracks = com.swara.nativeapp.data.SwaraMediaEnhancements.filterTracksByContentMode(
+                        rawTracks,
+                        _ui.value.contentFilterMode,
+                        _ui.value.filterAiContent
+                    )
                     addSearchHistory(q)
                     _ui.update { it.copy(searchResults = tracks, isSearching = false) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -759,7 +792,20 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             saveTrackList("recent", updatedRecent)
             recordPlayStats(current)
             viewModelScope.launch {
-                val res = yt.fetchLyrics(current.title, current.artist, (dur / 1000).toInt())
+                val raw = yt.fetchLyrics(current.title, current.artist, (dur / 1000).toInt())
+                val res = if (raw != null && _ui.value.translateLyrics) {
+                    val trLines = kotlinx.coroutines.withContext(
+                        kotlinx.coroutines.Dispatchers.IO
+                    ) {
+                        com.swara.nativeapp.data.SwaraMediaEnhancements.translateLyricsLines(
+                            raw.lines,
+                            _ui.value.language
+                        )
+                    }
+                    raw.copy(lines = trLines)
+                } else {
+                    raw
+                }
                 if (_ui.value.currentTrack?.id == current.id) {
                     _ui.update { it.copy(lyrics = res, isLoadingLyrics = false) }
                 }
@@ -788,6 +834,61 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     fun setRomanizeLyrics(enabled: Boolean) {
         prefs.edit().putBoolean("romanize_lyrics", enabled).apply()
         _ui.update { it.copy(romanizeLyrics = enabled) }
+    }
+
+    fun setTranslateLyrics(enabled: Boolean) {
+        prefs.edit().putBoolean("translate_lyrics", enabled).apply()
+        _ui.update { it.copy(translateLyrics = enabled) }
+        val cur = _ui.value.lyrics ?: return
+        if (enabled) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val trLines = com.swara.nativeapp.data.SwaraMediaEnhancements.translateLyricsLines(
+                    cur.lines,
+                    _ui.value.language
+                )
+                _ui.update { st ->
+                    if (st.lyrics == cur) {
+                        st.copy(
+                            lyrics = cur.copy(lines = trLines)
+                        )
+                    } else {
+                        st
+                    }
+                }
+            }
+        } else {
+            _ui.update { st ->
+                st.copy(
+                    lyrics = cur.copy(
+                        lines = cur.lines.map {
+                            it.copy(translated = null)
+                        }
+                    )
+                )
+            }
+        }
+    }
+
+    fun setListenBrainz(enabled: Boolean, token: String) {
+        val clean = token.trim()
+        prefs.edit()
+            .putBoolean("listenbrainz_enabled", enabled)
+            .putString("listenbrainz_token", clean)
+            .apply()
+        SwaraPlaybackService.listenBrainzEnabled = enabled
+        SwaraPlaybackService.listenBrainzToken = clean
+        _ui.update { it.copy(listenBrainzEnabled = enabled, listenBrainzToken = clean) }
+    }
+
+    fun setContentFilterMode(mode: String) {
+        val m = if (mode in listOf("all", "sfw", "explicit")) mode else "all"
+        prefs.edit().putString("content_filter_mode", m).apply()
+        _ui.update { it.copy(contentFilterMode = m) }
+    }
+
+    fun setFilterAiContent(enabled: Boolean) {
+        prefs.edit().putBoolean("filter_ai_content", enabled).apply()
+        _ui.update { it.copy(filterAiContent = enabled) }
     }
 
     fun seekTo(posMs: Long) {

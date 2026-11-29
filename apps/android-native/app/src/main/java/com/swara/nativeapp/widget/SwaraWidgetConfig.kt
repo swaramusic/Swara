@@ -18,24 +18,24 @@ enum class WidgetStyle(val label: String) {
     CLEAR_GLASS("Clear glass"),
     DARK("Dark"),
     LIGHT("Light"),
-    COVER_COLOUR("Cover colour"),
+    COVER_COLOUR("Cover colour")
 }
 
 enum class WidgetCoverShape(val label: String) {
     ROUNDED("Rounded"),
     CIRCLE("Circle"),
-    SQUARE("Square"),
+    SQUARE("Square")
 }
 
 enum class WidgetTextSize(val label: String, val titleSp: Float, val artistSp: Float) {
     SMALL("Small", 12f, 10.5f),
     MEDIUM("Medium", 14.5f, 12f),
-    LARGE("Large", 17f, 13.5f),
+    LARGE("Large", 17f, 13.5f)
 }
 
 enum class WidgetPlayStyle(val label: String) {
     ROUND("Round"),
-    PLAIN("Plain"),
+    PLAIN("Plain")
 }
 
 data class SwaraWidgetSettings(
@@ -49,7 +49,7 @@ data class SwaraWidgetSettings(
     val showCover: Boolean = true,
     val showProgress: Boolean = true,
     val showTime: Boolean = true,
-    val showPrevNext: Boolean = true,
+    val showPrevNext: Boolean = true
 )
 
 object SwaraWidgetPrefs {
@@ -57,15 +57,25 @@ object SwaraWidgetPrefs {
 
     fun load(context: Context): SwaraWidgetSettings {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val style = runCatching { WidgetStyle.valueOf(p.getString("style", WidgetStyle.GLASS.name)!!) }
+        val style = runCatching {
+            WidgetStyle.valueOf(
+                p.getString("style", WidgetStyle.GLASS.name)!!
+            )
+        }
             .getOrDefault(WidgetStyle.GLASS)
         val hasAccent = p.contains("accent_hex")
         val accent = if (hasAccent) p.getInt("accent_hex", 0xFF2563EB.toInt()) else null
-        val shape = runCatching { WidgetCoverShape.valueOf(p.getString("cover_shape", WidgetCoverShape.ROUNDED.name)!!) }
+        val shape = runCatching {
+            WidgetCoverShape.valueOf(p.getString("cover_shape", WidgetCoverShape.ROUNDED.name)!!)
+        }
             .getOrDefault(WidgetCoverShape.ROUNDED)
-        val txt = runCatching { WidgetTextSize.valueOf(p.getString("text_size", WidgetTextSize.MEDIUM.name)!!) }
+        val txt = runCatching {
+            WidgetTextSize.valueOf(p.getString("text_size", WidgetTextSize.MEDIUM.name)!!)
+        }
             .getOrDefault(WidgetTextSize.MEDIUM)
-        val play = runCatching { WidgetPlayStyle.valueOf(p.getString("play_style", WidgetPlayStyle.ROUND.name)!!) }
+        val play = runCatching {
+            WidgetPlayStyle.valueOf(p.getString("play_style", WidgetPlayStyle.ROUND.name)!!)
+        }
             .getOrDefault(WidgetPlayStyle.ROUND)
         return SwaraWidgetSettings(
             style = style,
@@ -78,7 +88,7 @@ object SwaraWidgetPrefs {
             showCover = p.getBoolean("show_cover", true),
             showProgress = p.getBoolean("show_progress", true),
             showTime = p.getBoolean("show_time", true),
-            showPrevNext = p.getBoolean("show_prev_next", true),
+            showPrevNext = p.getBoolean("show_prev_next", true)
         )
     }
 
@@ -127,7 +137,7 @@ object SwaraWidgetPrefs {
         widthPx: Int,
         heightPx: Int,
         settings: SwaraWidgetSettings,
-        coverBmp: Bitmap?,
+        coverBmp: Bitmap?
     ): Bitmap {
         val w = widthPx.coerceAtLeast(120)
         val h = heightPx.coerceAtLeast(80)
@@ -156,7 +166,7 @@ object SwaraWidgetPrefs {
                         0f, 0f, w.toFloat(), h.toFloat(),
                         Color.argb((frostAlpha * 0.6f).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)),
                         Color.argb((frostAlpha * 0.45f).toInt(), 15, 23, 42),
-                        Shader.TileMode.CLAMP,
+                        Shader.TileMode.CLAMP
                     )
                 }
                 c.drawRect(rect, p)
@@ -165,7 +175,7 @@ object SwaraWidgetPrefs {
                 val darkDom = Color.rgb(
                     (Color.red(dom) * 0.45f).toInt(),
                     (Color.green(dom) * 0.45f).toInt(),
-                    (Color.blue(dom) * 0.45f).toInt(),
+                    (Color.blue(dom) * 0.45f).toInt()
                 )
                 val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), accent, darkDom, Shader.TileMode.CLAMP)
@@ -183,7 +193,7 @@ object SwaraWidgetPrefs {
                         0f, 0f, w.toFloat(), h.toFloat(),
                         Color.argb(frostAlpha, 15, 23, 42),
                         Color.argb((frostAlpha * 0.85f).toInt(), Color.red(accent) / 2, Color.green(accent) / 2, Color.blue(accent) / 2),
-                        Shader.TileMode.CLAMP,
+                        Shader.TileMode.CLAMP
                     )
                 }
                 c.drawRect(rect, tint)
@@ -191,7 +201,16 @@ object SwaraWidgetPrefs {
         }
         c.restore()
 
-        val borderColor = if (settings.style == WidgetStyle.LIGHT) Color.argb(40, 0, 0, 0) else Color.argb(75, 255, 255, 255)
+        val borderColor = if (settings.style == WidgetStyle.LIGHT) {
+            Color.argb(
+                40,
+                0,
+                0,
+                0
+            )
+        } else {
+            Color.argb(75, 255, 255, 255)
+        }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f
@@ -244,7 +263,9 @@ object SwaraWidgetPrefs {
             val centerArt = shapeCoverBitmap(coverBmp, WidgetCoverShape.CIRCLE, labelSize)
             c.drawBitmap(centerArt, cx - labelSize / 2f, cy - labelSize / 2f, null)
         } else {
-            val lblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2563EB") }
+            val lblPaint = Paint(
+                Paint.ANTI_ALIAS_FLAG
+            ).apply { color = Color.parseColor("#2563EB") }
             c.drawCircle(cx, cy, r * 0.44f, lblPaint)
         }
 

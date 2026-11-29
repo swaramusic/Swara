@@ -20,7 +20,7 @@ internal object SwaraBackupCodec {
         totalPlays: Int,
         totalSeconds: Int,
         artistCountsRaw: String,
-        songCountsRaw: String,
+        songCountsRaw: String
     ): String = JSONObject().apply {
         put("format", "swara_backup_v1")
         put("exportedAt", System.currentTimeMillis())
@@ -41,7 +41,6 @@ fun SwaraViewModel.exportBackupToUri(uri: Uri, onResult: (String) -> Unit) {
     viewModelScope.launch(Dispatchers.IO) {
         val msg = runCatching {
             val st = _ui.value
-            val playlistsArr = com.swara.nativeapp.data.SwaraDatabaseHelper.encodeTracks(emptyList())
             val plJson = JSONArray().apply {
                 st.playlists.forEach { pl ->
                     put(
@@ -49,12 +48,19 @@ fun SwaraViewModel.exportBackupToUri(uri: Uri, onResult: (String) -> Unit) {
                             .put("id", pl.id)
                             .put("name", pl.name)
                             .put("img", pl.artworkUri)
-                            .put("tracks", com.swara.nativeapp.data.SwaraDatabaseHelper.encodeTracks(pl.tracks)),
+                            .put(
+                                "tracks",
+                                com.swara.nativeapp.data.SwaraDatabaseHelper.encodeTracks(pl.tracks)
+                            )
                     )
                 }
             }.toString()
-            val likedJson = com.swara.nativeapp.data.SwaraDatabaseHelper.encodeTracks(st.likedTracks).toString()
-            val recentJson = com.swara.nativeapp.data.SwaraDatabaseHelper.encodeTracks(st.recentTracks).toString()
+            val likedJson = com.swara.nativeapp.data.SwaraDatabaseHelper.encodeTracks(
+                st.likedTracks
+            ).toString()
+            val recentJson = com.swara.nativeapp.data.SwaraDatabaseHelper.encodeTracks(
+                st.recentTracks
+            ).toString()
             val payload = SwaraBackupCodec.buildBackupJson(
                 playlistsRaw = plJson,
                 likedRaw = likedJson,
@@ -65,7 +71,7 @@ fun SwaraViewModel.exportBackupToUri(uri: Uri, onResult: (String) -> Unit) {
                 totalPlays = prefs.getInt("total_plays", 0),
                 totalSeconds = prefs.getInt("total_seconds", 0),
                 artistCountsRaw = prefs.getString("artist_counts", "{}") ?: "{}",
-                songCountsRaw = prefs.getString("song_counts", "{}") ?: "{}",
+                songCountsRaw = prefs.getString("song_counts", "{}") ?: "{}"
             )
             getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(payload.toByteArray(Charsets.UTF_8))
@@ -83,16 +89,20 @@ fun SwaraViewModel.importBackupFromUri(uri: Uri, onResult: (String) -> Unit) {
                 inp.bufferedReader(Charsets.UTF_8).readText()
             } ?: error("Tidak dapat membaca file")
             val json = JSONObject(raw)
-            if (json.optString("format") != "swara_backup_v1") error("Format file backup tidak valid")
+            if (json.optString("format") != "swara_backup_v1") {
+                error(
+                    "Format file backup tidak valid"
+                )
+            }
 
             val playlists = com.swara.nativeapp.data.SwaraDatabaseHelper.decodeLegacyPlaylists(
-                json.optJSONArray("playlists")?.toString() ?: "[]",
+                json.optJSONArray("playlists")?.toString() ?: "[]"
             )
             val liked = com.swara.nativeapp.data.SwaraDatabaseHelper.decodeTracks(
-                json.optJSONArray("liked")?.toString() ?: "[]",
+                json.optJSONArray("liked")?.toString() ?: "[]"
             )
             val recent = com.swara.nativeapp.data.SwaraDatabaseHelper.decodeTracks(
-                json.optJSONArray("recent")?.toString() ?: "[]",
+                json.optJSONArray("recent")?.toString() ?: "[]"
             )
 
             savePlaylists(playlists)
@@ -100,8 +110,14 @@ fun SwaraViewModel.importBackupFromUri(uri: Uri, onResult: (String) -> Unit) {
             saveTrackList("recent", recent)
 
             prefs.edit()
-                .putString("followed_artists", json.optJSONArray("followed_artists")?.toString() ?: "[]")
-                .putString("excluded_tracks", json.optJSONArray("excluded_tracks")?.toString() ?: "[]")
+                .putString(
+                    "followed_artists",
+                    json.optJSONArray("followed_artists")?.toString() ?: "[]"
+                )
+                .putString(
+                    "excluded_tracks",
+                    json.optJSONArray("excluded_tracks")?.toString() ?: "[]"
+                )
                 .putInt("streak_days", json.optInt("streak_days", 1))
                 .putInt("total_plays", json.optInt("total_plays", 0))
                 .putInt("total_seconds", json.optInt("total_seconds", 0))
@@ -120,7 +136,7 @@ fun SwaraViewModel.importBackupFromUri(uri: Uri, onResult: (String) -> Unit) {
                     totalPlays = prefs.getInt("total_plays", 0),
                     totalMinutes = prefs.getInt("total_seconds", 0) / 60,
                     topArtists = loadTopArtists(),
-                    topSongs = loadTopSongs(),
+                    topSongs = loadTopSongs()
                 )
             }
             "Restore berhasil (${playlists.size} playlist, ${liked.size} liked)"
