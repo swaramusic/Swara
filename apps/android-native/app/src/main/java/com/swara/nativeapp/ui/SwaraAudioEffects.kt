@@ -62,6 +62,7 @@ fun SwaraViewModel.setPlaybackParams(speed: Float, pitch: Float) {
 
 fun SwaraViewModel.setPlayerVolume(vol: Float) {
     val v = vol.coerceIn(0f, 1f)
+    SwaraPlaybackService.userVolume = v
     controller?.volume = v
     _ui.update { it.copy(volume = v) }
 }

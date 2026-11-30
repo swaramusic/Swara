@@ -252,6 +252,7 @@ internal fun FullscreenPlayerOverlay(
     playerController: Player? = null,
     onToggleVideoMode: (Boolean) -> Unit = {},
     onSelectVideoHeight: (Int) -> Unit = {},
+    onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var isVinylMode by remember { mutableStateOf(false) }
@@ -612,6 +613,16 @@ internal fun FullscreenPlayerOverlay(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                        if (idx > 0 && idx != currentIndex && idx - 1 != currentIndex) {
+                                            IconButton(onClick = { onMoveQueueItem(idx, idx - 1) }, modifier = Modifier.size(30.dp)) {
+                                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Naik", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (idx < queue.lastIndex && idx != currentIndex && idx + 1 != currentIndex) {
+                                            IconButton(onClick = { onMoveQueueItem(idx, idx + 1) }, modifier = Modifier.size(30.dp)) {
+                                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Turun", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                            }
                                         }
                                         if (!isCur) {
                                             IconButton(onClick = { onRemoveQueueIndex(idx) }) {

@@ -294,5 +294,14 @@ class SwaraCoreLogicTest {
             nowMs = 3_500L
         )
         assertEquals(10_000L, pos3)
+
+        val m3u = com.swara.nativeapp.data.SwaraMediaEnhancements.buildM3uPlaylist(
+            "Roadtrip",
+            listOf(Track("abc123", "Kangen", "Dewa 19", "", 245_000L))
+        )
+        assertTrue(m3u.contains("#EXTM3U"))
+        assertTrue(m3u.contains("#PLAYLIST:Roadtrip"))
+        assertTrue(m3u.contains("#EXTINF:245,Dewa 19 - Kangen"))
+        assertTrue(m3u.contains("https://music.youtube.com/watch?v=abc123"))
     }
 }

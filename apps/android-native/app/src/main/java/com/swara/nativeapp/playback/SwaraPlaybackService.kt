@@ -183,6 +183,9 @@ class SwaraPlaybackService : MediaLibraryService() {
         var crossfadeSeconds: Int = 0
 
         @Volatile
+        var userVolume: Float = 1f
+
+        @Volatile
         var skipSilenceEnabled: Boolean = false
 
         @Volatile
@@ -421,7 +424,8 @@ class SwaraPlaybackService : MediaLibraryService() {
                         )
                         else -> 1f
                     }
-                    if (kotlin.math.abs(exo.volume - vol) > 0.02f) exo.volume = vol
+                    val targetVol = (vol * userVolume).coerceIn(0f, 1f)
+                    if (kotlin.math.abs(exo.volume - targetVol) > 0.02f) exo.volume = targetVol
                 }
                 val item = exo.currentMediaItem
                 val curId = item?.mediaId.orEmpty()

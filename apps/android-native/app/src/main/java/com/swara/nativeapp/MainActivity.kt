@@ -1110,6 +1110,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 contentFilterMode = state.contentFilterMode,
                                 filterAiContent = state.filterAiContent,
                                 sleepRemainingSec = state.sleepTimerRemainingSec,
+                                sleepAtEndOfTrack = state.sleepAtEndOfTrack,
                                 currentTrack = state.currentTrack,
                                 primaryColor = primaryColor,
                                 onSelectThemeMode = { vm.setThemeMode(it) },
@@ -2225,6 +2226,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         onAddToQueue = onAddToQueueCb,
                         onDownloadTrack = onDownloadCb,
                         onDownloadAll = { pendingDownloadTracks = fresh.tracks },
+                        onExportM3u = { pl, uri, cb -> vm.exportPlaylistM3u(pl, uri, cb) },
                         onSaveToPlaylist = onSaveToPlaylistCb,
                         onRemoveTrack = { t -> vm.removeTrackFromPlaylist(fresh.id, t.id) },
                         onEditPlaylist = { newName, uri ->
@@ -2287,6 +2289,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         playerController = vm.mediaController,
                         onToggleVideoMode = { vm.setVideoMode(it) },
                         onSelectVideoHeight = { vm.setVideoMaxHeight(it) },
+                        onMoveQueueItem = { from, to -> vm.moveQueueItem(from, to) }
                     )
                 }
             }
