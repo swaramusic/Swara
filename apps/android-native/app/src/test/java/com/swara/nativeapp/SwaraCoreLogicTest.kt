@@ -270,4 +270,29 @@ class SwaraCoreLogicTest {
         )
         assertEquals("single", lb.getString("listen_type"))
     }
+
+    @Test
+    fun listen_together_target_pos_compensates_latency_only_when_playing() {
+        val pos1 = com.swara.nativeapp.ui.computeListenTargetPos(
+            posMs = 10_000L,
+            playing = true,
+            sentTsMs = 1_000L,
+            nowMs = 3_500L
+        )
+        assertEquals(12_500L, pos1)
+        val pos2 = com.swara.nativeapp.ui.computeListenTargetPos(
+            posMs = 10_000L,
+            playing = true,
+            sentTsMs = 1_000L,
+            nowMs = 30_000L
+        )
+        assertEquals(15_000L, pos2)
+        val pos3 = com.swara.nativeapp.ui.computeListenTargetPos(
+            posMs = 10_000L,
+            playing = false,
+            sentTsMs = 1_000L,
+            nowMs = 3_500L
+        )
+        assertEquals(10_000L, pos3)
+    }
 }
