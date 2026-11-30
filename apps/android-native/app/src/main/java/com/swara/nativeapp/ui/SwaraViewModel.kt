@@ -1079,7 +1079,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private fun Track.toMediaItem(): MediaItem = MediaItem.Builder()
+internal fun Track.toMediaItem(): MediaItem = MediaItem.Builder()
     .setMediaId(id)
     .setUri(SwaraPlaybackService.trackUri(id)) // resolved to a stream URL inside the service
     .setMediaMetadata(
