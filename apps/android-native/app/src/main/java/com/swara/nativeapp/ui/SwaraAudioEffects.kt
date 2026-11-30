@@ -62,6 +62,7 @@ fun SwaraViewModel.setPlaybackParams(speed: Float, pitch: Float) {
 
 fun SwaraViewModel.setPlayerVolume(vol: Float) {
     val v = vol.coerceIn(0f, 1f)
+    SwaraPlaybackService.userVolume = v
     controller?.volume = v
     _ui.update { it.copy(volume = v) }
 }
@@ -76,4 +77,29 @@ fun SwaraViewModel.setEqBand(index: Int, gainDb: Float) {
     val next = _ui.value.eqBands.mapIndexed { i, v -> if (i == index) gainDb else v }
     _ui.update { it.copy(activeEqId = "custom", eqBands = next) }
     SwaraPlaybackService.applyEqualizerBands(next)
+}
+
+fun SwaraViewModel.setCrossfadeSeconds(seconds: Int) {
+    val s = seconds.coerceIn(0, 10)
+    prefs.edit().putInt("crossfade_sec", s).apply()
+    SwaraPlaybackService.crossfadeSeconds = s
+    _ui.update { it.copy(crossfadeSeconds = s) }
+}
+
+fun SwaraViewModel.setSkipSilence(enabled: Boolean) {
+    prefs.edit().putBoolean("skip_silence", enabled).apply()
+    SwaraPlaybackService.applySkipSilence(enabled)
+    _ui.update { it.copy(skipSilenceEnabled = enabled) }
+}
+
+fun SwaraViewModel.setAudioNormalization(enabled: Boolean) {
+    prefs.edit().putBoolean("audio_norm", enabled).apply()
+    SwaraPlaybackService.applyLoudnessNormalization(enabled)
+    _ui.update { it.copy(audioNormalizationEnabled = enabled) }
+}
+
+fun SwaraViewModel.setSponsorBlock(enabled: Boolean) {
+    prefs.edit().putBoolean("sponsor_block", enabled).apply()
+    SwaraPlaybackService.sponsorBlockEnabled = enabled
+    _ui.update { it.copy(sponsorBlockEnabled = enabled) }
 }

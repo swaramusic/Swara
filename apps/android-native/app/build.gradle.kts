@@ -13,8 +13,8 @@ android {
         applicationId = "com.swara.nativeapp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -72,10 +72,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Media3 (ExoPlayer + MediaSessionService) - 100% Native Background Audio
+    // Media3 (ExoPlayer + MediaSessionService + PlayerView) - 100% Native Background Audio & Video
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
 
     // Networking, Stream Extraction & Image Loading
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

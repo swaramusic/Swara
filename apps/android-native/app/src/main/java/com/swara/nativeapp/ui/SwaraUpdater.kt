@@ -6,19 +6,19 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 data class AppUpdateInfo(
     val version: String,
     val htmlUrl: String,
     val apkUrl: String?,
-    val releaseNotes: String,
+    val releaseNotes: String
 )
 
 internal object SwaraUpdater {
@@ -43,11 +43,21 @@ internal object SwaraUpdater {
                     .removePrefix("### ")
                     .removePrefix("# ")
                     .replace("**", "")
-                    .let { if (it.startsWith("- ") || it.startsWith("* ")) "• ${it.drop(2)}" else it }
+                    .let {
+                        if (it.startsWith("- ") || it.startsWith("* ")) {
+                            "• ${it.drop(
+                                2
+                            )}"
+                        } else {
+                            it
+                        }
+                    }
             }
             .joinToString("\n")
             .trim()
-        return cleaned.ifBlank { "• Perbaikan bug dan peningkatan performa\n• Pembaruan stabilitas pemutaran & UI" }
+        return cleaned.ifBlank {
+            "• Perbaikan bug dan peningkatan performa\n• Pembaruan stabilitas pemutaran & UI"
+        }
     }
 
     internal fun isVersionNewer(remote: String, current: String): Boolean {
@@ -62,7 +72,9 @@ internal object SwaraUpdater {
         return false
     }
 
-    suspend fun checkLatestUpdate(currentVersion: String): AppUpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkLatestUpdate(currentVersion: String): AppUpdateInfo? = withContext(
+        Dispatchers.IO
+    ) {
         runCatching {
             val req = Request.Builder()
                 .url("https://api.github.com/repos/swaramusic/Swara/releases/latest")
@@ -73,7 +85,9 @@ internal object SwaraUpdater {
                 if (!r.isSuccessful) return@use null
                 val json = JSONObject(r.body?.string().orEmpty())
                 val tag = json.optString("tag_name").removePrefix("v").trim()
-                val html = json.optString("html_url").ifBlank { "https://github.com/swaramusic/Swara/releases" }
+                val html = json.optString(
+                    "html_url"
+                ).ifBlank { "https://github.com/swaramusic/Swara/releases" }
                 if (tag.isBlank() || !isVersionNewer(tag, currentVersion) || !html.startsWith("https://")) {
                     return@use null
                 }
@@ -99,7 +113,7 @@ internal object SwaraUpdater {
         context: Context,
         apkUrl: String,
         version: String,
-        onProgress: (Int) -> Unit,
+        onProgress: (Int) -> Unit
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -146,14 +160,18 @@ internal object SwaraUpdater {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             val permIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}"),
+                Uri.parse("package:${context.packageName}")
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(permIntent)
             return false
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile
+        )
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -12,7 +12,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
 fun SwaraViewModel.importPlaylist(url: String, onSuccess: () -> Unit = {}) {
@@ -25,7 +24,7 @@ fun SwaraViewModel.importPlaylist(url: String, onSuccess: () -> Unit = {}) {
                 id = "pl_${System.currentTimeMillis()}",
                 name = imported.title,
                 tracks = imported.tracks,
-                artworkUri = imported.artworkUrl,
+                artworkUri = imported.artworkUrl
             )
             _ui.update { it.copy(playlists = next, isImportingPlaylist = false) }
             savePlaylists(next)
@@ -37,6 +36,46 @@ fun SwaraViewModel.importPlaylist(url: String, onSuccess: () -> Unit = {}) {
                     errorMessage = err.message ?: "Gagal impor playlist"
                 )
             }
+        }
+    }
+}
+
+fun SwaraViewModel.importPlaylistFile(uri: Uri, onResult: (String) -> Unit = {}) {
+    if (_ui.value.isImportingPlaylist) return
+    viewModelScope.launch {
+        _ui.update { it.copy(isImportingPlaylist = true, errorMessage = null) }
+        val ctx = getApplication<android.app.Application>()
+        val raw = runCatching {
+            ctx.contentResolver.openInputStream(
+                uri
+            )?.bufferedReader()?.use { it.readText() }.orEmpty()
+        }.getOrDefault("")
+        val fileName = uri.lastPathSegment?.substringAfterLast("/")?.substringBeforeLast(".") ?: "Imported Playlist"
+        val isCsv = uri.toString().lowercase().contains(".csv") || (!raw.contains("#EXTM3U") && raw.contains(","))
+        val (plName, queries) = if (isCsv) {
+            fileName to com.swara.nativeapp.data.SwaraMediaEnhancements.parseCsvPlaylist(raw)
+        } else {
+            com.swara.nativeapp.data.SwaraMediaEnhancements.parseM3uPlaylist(raw, fileName)
+        }
+        val tracks = yt.resolveQueriesToTracks(queries.take(120), gl = _ui.value.country)
+        if (tracks.isEmpty()) {
+            _ui.update {
+                it.copy(
+                    isImportingPlaylist = false,
+                    errorMessage = "Tidak ada lagu yang cocok dari file playlist"
+                )
+            }
+            onResult("Gagal: tidak ada lagu cocok")
+        } else {
+            val next = _ui.value.playlists + UserPlaylist(
+                id = "pl_${System.currentTimeMillis()}",
+                name = plName,
+                tracks = tracks,
+                artworkUri = tracks.firstOrNull()?.artworkUrl.orEmpty()
+            )
+            _ui.update { it.copy(playlists = next, isImportingPlaylist = false) }
+            savePlaylists(next)
+            onResult("Impor ${tracks.size} lagu ke \"$plName\"")
         }
     }
 }
@@ -203,56 +242,20 @@ fun SwaraViewModel.updatePlaylist(
 }
 
 internal fun SwaraViewModel.savePlaylists(list: List<UserPlaylist>) {
-    val arr = JSONArray()
-    list.forEach { pl ->
-        val tArr = JSONArray()
-        pl.tracks.forEach { t ->
-            tArr.put(
-                JSONObject()
-                    .put("id", t.id)
-                    .put("t", t.title)
-                    .put("a", t.artist)
-                    .put("img", t.artworkUrl)
-            )
-        }
-        arr.put(
-            JSONObject()
-                .put("id", pl.id)
-                .put("name", pl.name)
-                .put("img", pl.artworkUri)
-                .put("tracks", tArr)
-        )
-    }
-    prefs.edit().putString("playlists", arr.toString()).apply()
+    db.savePlaylists(list)
 }
 
-internal fun SwaraViewModel.loadPlaylists(): List<UserPlaylist> = runCatching {
-    val arr = JSONArray(prefs.getString("playlists", "[]"))
-    (0 until arr.length()).mapNotNull { i ->
-        runCatching {
-            val o = arr.getJSONObject(i)
-            val tArr = o.optJSONArray("tracks") ?: JSONArray()
-            val tracks =
-                (0 until tArr.length()).mapNotNull { j ->
-                    runCatching {
-                        val to = tArr.getJSONObject(j)
-                        val id = to.optString("id", "")
-                        if (id.isBlank()) null
-                        else Track(
-                            id,
-                            to.optString("t", ""),
-                            to.optString("a", ""),
-                            to.optString("img", "")
-                        )
-                    }.getOrNull()
-                }
-            val id = o.optString("id", "")
-            val name = o.optString("name", "")
-            if (id.isBlank() || name.isBlank()) null
-            else {
-                val art = o.optString("img", "").ifBlank { tracks.firstOrNull()?.artworkUrl.orEmpty() }
-                UserPlaylist(id, name, tracks, art)
-            }
-        }.getOrNull()
+internal fun SwaraViewModel.loadPlaylists(): List<UserPlaylist> = db.loadPlaylists(prefs)
+
+fun SwaraViewModel.exportPlaylistM3u(playlist: UserPlaylist, uri: Uri, onResult: (String) -> Unit) {
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val msg = runCatching {
+            val content = com.swara.nativeapp.data.SwaraMediaEnhancements.buildM3uPlaylist(playlist.name, playlist.tracks)
+            getApplication<android.app.Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            } ?: error("Tidak bisa menulis file")
+            "Ekspor ${playlist.tracks.size} lagu ke .m3u berhasil"
+        }.getOrElse { "Gagal ekspor: ${it.message ?: "Error"}" }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onResult(msg) }
     }
-}.getOrDefault(emptyList())
+}

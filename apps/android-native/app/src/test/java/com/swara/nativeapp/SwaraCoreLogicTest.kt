@@ -1,9 +1,11 @@
 package com.swara.nativeapp
 
+import com.swara.nativeapp.data.SwaraDatabaseHelper
 import com.swara.nativeapp.data.YouTubeMusicClient
 import com.swara.nativeapp.model.Track
 import com.swara.nativeapp.model.romanizeLyricLine
 import com.swara.nativeapp.model.stringsFor
+import com.swara.nativeapp.ui.SwaraBackupCodec
 import com.swara.nativeapp.ui.SwaraUpdater
 import com.swara.nativeapp.ui.buildShuffledQueue
 import com.swara.nativeapp.ui.sanitizeRemoteArtworkUrl
@@ -172,15 +174,15 @@ class SwaraCoreLogicTest {
         val client = YouTubeMusicClient()
         assertEquals(
             "Berbeza Kasta",
-            client.cleanTrackTitleForLyrics("Berbeza Kasta (Official Music Video) | Lirik"),
+            client.cleanTrackTitleForLyrics("Berbeza Kasta (Official Music Video) | Lirik")
         )
         assertEquals(
             "Shape of You",
-            client.cleanTrackTitleForLyrics("Shape of You - Official Audio"),
+            client.cleanTrackTitleForLyrics("Shape of You - Official Audio")
         )
         assertEquals(
             "Thomas Arya",
-            client.cleanArtistForLyrics("Thomas Arya - Topic"),
+            client.cleanArtistForLyrics("Thomas Arya - Topic")
         )
     }
 
@@ -192,5 +194,114 @@ class SwaraCoreLogicTest {
         val formatted = SwaraUpdater.formatReleaseNotes(raw)
         assertTrue(!formatted.contains("**"))
         assertTrue(!formatted.contains("https://github.com"))
+    }
+
+    @Test
+    fun sqlite_codec_and_backup_codec_preserve_tracks_and_playlists() {
+        val tracks = listOf(Track("t1", "Song One", "Artist A", "https://i.ytimg.com/vi/t1/hq.jpg"))
+        val encoded = SwaraDatabaseHelper.encodeTracks(tracks).toString()
+        val decoded = SwaraDatabaseHelper.decodeTracks(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals("t1", decoded[0].id)
+        assertEquals("Song One", decoded[0].title)
+
+        val backupJson = SwaraBackupCodec.buildBackupJson(
+            playlistsRaw = "[]",
+            likedRaw = encoded,
+            recentRaw = "[]",
+            followedRaw = "[\"Artist A\"]",
+            excludedRaw = "[]",
+            streakDays = 5,
+            totalPlays = 42,
+            totalSeconds = 3600,
+            artistCountsRaw = "{\"Artist A\":10}",
+            songCountsRaw = "{\"t1\":10}"
+        )
+        assertTrue(backupJson.contains("swara_backup_v1"))
+        assertTrue(backupJson.contains("Song One"))
+        assertTrue(backupJson.contains("\"total_plays\": 42"))
+    }
+
+    @Test
+    fun media_enhancements_sponsorblock_filters_parsers_and_listenbrainz() {
+        val enhancements = com.swara.nativeapp.data.SwaraMediaEnhancements
+        val segs = enhancements.parseSponsorSegments(
+            """[{"segment":[12.5,24.0],"category":"intro"},{"segment":[100.0,100.1],"category":"sponsor"}]"""
+        )
+        assertEquals(1, segs.size)
+        assertEquals(12500L, segs[0].startMs)
+        assertEquals(24000L, segs[0].endMs)
+
+        val tracks = listOf(
+            Track("1", "Clean Pop", "Artist A", ""),
+            Track("2", "Track (Explicit)", "Artist B", ""),
+            Track("3", "Midnight (AI Cover)", "Suno AI", "")
+        )
+        val sfwIds = enhancements.filterTracksByContentMode(
+            tracks,
+            "sfw",
+            filterAi = true
+        ).map { it.id }
+        val expIds = enhancements.filterTracksByContentMode(
+            tracks,
+            "explicit",
+            filterAi = false
+        ).map {
+            it.id
+        }
+        assertEquals(listOf("1"), sfwIds)
+        assertEquals(listOf("2"), expIds)
+
+        val (m3uName, m3uItems) = enhancements.parseM3uPlaylist(
+            "#EXTM3U\n#PLAYLIST:My Chill\n#EXTINF:210,NIKI - Lowkey\n/music/lowkey.mp3\n"
+        )
+        assertEquals("My Chill", m3uName)
+        assertEquals(listOf("Lowkey" to "NIKI"), m3uItems)
+
+        val csvItems = enhancements.parseCsvPlaylist(
+            "Title,Artist\n\"Lampu Kuning\",Juicy Luicy\n"
+        )
+        assertEquals(listOf("Lampu Kuning" to "Juicy Luicy"), csvItems)
+
+        val lb = enhancements.buildListenBrainzPayload(
+            tracks[0],
+            isPlayingNow = false,
+            listenedAtSec = 1700000000L
+        )
+        assertEquals("single", lb.getString("listen_type"))
+    }
+
+    @Test
+    fun listen_together_target_pos_compensates_latency_only_when_playing() {
+        val pos1 = com.swara.nativeapp.ui.computeListenTargetPos(
+            posMs = 10_000L,
+            playing = true,
+            sentTsMs = 1_000L,
+            nowMs = 3_500L
+        )
+        assertEquals(12_500L, pos1)
+        val pos2 = com.swara.nativeapp.ui.computeListenTargetPos(
+            posMs = 10_000L,
+            playing = true,
+            sentTsMs = 1_000L,
+            nowMs = 30_000L
+        )
+        assertEquals(15_000L, pos2)
+        val pos3 = com.swara.nativeapp.ui.computeListenTargetPos(
+            posMs = 10_000L,
+            playing = false,
+            sentTsMs = 1_000L,
+            nowMs = 3_500L
+        )
+        assertEquals(10_000L, pos3)
+
+        val m3u = com.swara.nativeapp.data.SwaraMediaEnhancements.buildM3uPlaylist(
+            "Roadtrip",
+            listOf(Track("abc123", "Kangen", "Dewa 19", "", 245_000L))
+        )
+        assertTrue(m3u.contains("#EXTM3U"))
+        assertTrue(m3u.contains("#PLAYLIST:Roadtrip"))
+        assertTrue(m3u.contains("#EXTINF:245,Dewa 19 - Kangen"))
+        assertTrue(m3u.contains("https://music.youtube.com/watch?v=abc123"))
     }
 }

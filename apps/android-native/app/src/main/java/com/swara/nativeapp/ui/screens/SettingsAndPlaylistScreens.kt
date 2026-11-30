@@ -1,33 +1,12 @@
 ﻿package com.swara.nativeapp
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
-import kotlinx.coroutines.launch
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,13 +19,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
@@ -55,42 +32,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.Player
-import coil.Coil
-import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
 import com.swara.nativeapp.model.*
-import com.swara.nativeapp.playback.SwaraPlaybackService
-import com.swara.nativeapp.ui.SwaraViewModel
-import java.util.Calendar
 import kotlin.math.sin
-
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun SettingsScreen(
@@ -105,11 +64,31 @@ internal fun SettingsScreen(
     listenRoomCode: String?,
     listenStatus: String?,
     romanizeLyrics: Boolean,
+    translateLyrics: Boolean = false,
+    crossfadeSeconds: Int = 0,
+    skipSilenceEnabled: Boolean = false,
+    audioNormalizationEnabled: Boolean = false,
+    sponsorBlockEnabled: Boolean = true,
+    listenBrainzEnabled: Boolean = false,
+    listenBrainzToken: String = "",
+    contentFilterMode: String = "all",
+    filterAiContent: Boolean = false,
     sleepRemainingSec: Int,
+    sleepAtEndOfTrack: Boolean = false,
     currentTrack: Track?,
     primaryColor: Color,
     onSelectThemeMode: (String) -> Unit,
     onSelectAudioQuality: (String) -> Unit,
+    onSelectCrossfade: (Int) -> Unit = {},
+    onToggleSkipSilence: (Boolean) -> Unit = {},
+    onToggleAudioNormalization: (Boolean) -> Unit = {},
+    onToggleSponsorBlock: (Boolean) -> Unit = {},
+    onToggleTranslateLyrics: (Boolean) -> Unit = {},
+    onSaveListenBrainz: (Boolean, String) -> Unit = { _, _ -> },
+    onSelectContentFilter: (String) -> Unit = {},
+    onToggleFilterAiContent: (Boolean) -> Unit = {},
+    onExportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
+    onImportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
     onSelectAccent: (String) -> Unit,
     onSelectCustomAccent: (Long) -> Unit,
     onSelectCountry: (String) -> Unit,
@@ -122,7 +101,7 @@ internal fun SettingsScreen(
     onOpenEq: () -> Unit,
     onOpenSoundStyle: () -> Unit,
     onOpenStorage: () -> Unit,
-    onOpenAbout: () -> Unit,
+    onOpenAbout: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -143,7 +122,9 @@ internal fun SettingsScreen(
     var expandedGroup by remember { mutableStateOf("appearance") }
 
     val currentLangLabel = SUPPORTED_LANGUAGES.find { it.first == language }?.second ?: language
-    val currentCountryLabel = SUPPORTED_COUNTRIES.find { it.first == country }?.let { "${it.first} \u2022 ${it.second}" } ?: country
+    val currentCountryLabel = SUPPORTED_COUNTRIES.find {
+        it.first == country
+    }?.let { "${it.first} \u2022 ${it.second}" } ?: country
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
@@ -161,264 +142,887 @@ internal fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-
-        // 1. Appearance (Theme, Accent, Dynamic Island) - flat Material 3 accordion, zero cards
-        SettingsGroupHeader(
-            icon = Icons.Default.Palette,
-            title = S.appearanceMode,
-            subtitle = "${themeMode.uppercase()} \u2022 ${BUILTIN_ACCENTS.find { it.id == accentId }?.name ?: S.customColor}",
-            expanded = expandedGroup == "appearance",
-            primaryColor = primaryColor,
-            onClick = { expandedGroup = if (expandedGroup == "appearance") "" else "appearance" }
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
-        ) {
-            if (expandedGroup == "appearance") {
-                Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("dark" to S.dark, "light" to S.light, "amoled" to "AMOLED").forEach { (id, label) ->
-                            val selected = themeMode == id
-                            val bg by androidx.compose.animation.animateColorAsState(if (selected) primaryColor else TextInk.copy(alpha = 0.08f), tween(180), label = "tmBg")
-                            Surface(
-                                color = bg,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable { onSelectThemeMode(id) }
-                            ) {
-                                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else TextInk, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
-                            }
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(BUILTIN_ACCENTS) { acc ->
-                            val selected = acc.id == accentId
-                            Surface(
-                                color = if (selected) Color(acc.primaryHex) else TextInk.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelectAccent(acc.id) }
-                            ) {
-                                Text(acc.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else TextInk, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
-                            }
-                        }
-                        item {
-                            val selected = accentId == "custom"
-                            Surface(
-                                color = if (selected) Color(customAccentHex) else TextInk.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { showColorPicker = true }
-                            ) {
-                                Text(S.customColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else TextInk, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
-                            }
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(S.dynamicIsland, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                            Text(if (!hasOverlay) S.dynamicIslandHintOff else S.dynamicIslandHintOn, fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
-                        }
-                        Switch(
-                            checked = dynamicIslandEnabled && hasOverlay,
-                            onCheckedChange = { checked ->
-                                hasOverlay = Settings.canDrawOverlays(context)
-                                if (checked && !hasOverlay) {
-                                    onToggleDynamicIsland(true)
-                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                } else {
-                                    onToggleDynamicIsland(checked)
-                                }
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
-                        )
-                    }
-                }
-            }
-        }
-        HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-
-        // 2. Audio & Playback
-        SettingsGroupHeader(
-            icon = Icons.Default.GraphicEq,
-            title = S.audioPlaybackTitle,
-            subtitle = "${audioQuality.uppercase()} \u2022 ${S.soundStyleBtn} \u2022 ${S.eqBtn}",
-            expanded = expandedGroup == "audio",
-            primaryColor = primaryColor,
-            onClick = { expandedGroup = if (expandedGroup == "audio") "" else "audio" }
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
-        ) {
-            if (expandedGroup == "audio") {
-                Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("high" to "Best (Max)", "medium" to "Normal (128k)", "low" to "Saver (48k)").forEach { (id, label) ->
-                            val selected = audioQuality == id
-                            Surface(
-                                color = if (selected) primaryColor else TextInk.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable { onSelectAudioQuality(id) }
-                            ) {
-                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else TextInk, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
-                            }
-                        }
-                    }
-                    Text(
-                        "Streaming selects highest source bitrate (~160–256kbps Opus/AAC). Local FLAC/WAV plays in native Lossless.",
-                        fontSize = 11.sp,
-                        color = TextInk.copy(alpha = 0.55f),
-                        lineHeight = 15.sp,
+            // 1. Appearance (Theme, Accent, Dynamic Island) - flat Material 3 accordion, zero cards
+            SettingsGroupHeader(
+                icon = Icons.Default.Palette,
+                title = S.appearanceMode,
+                subtitle = "${themeMode.uppercase()} \u2022 ${BUILTIN_ACCENTS.find { it.id == accentId }?.name ?: S.customColor}",
+                expanded = expandedGroup == "appearance",
+                primaryColor = primaryColor,
+                onClick = { expandedGroup = if (expandedGroup == "appearance") "" else "appearance" }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(
+                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
                     )
-                    SettingsFlatRow(Icons.Default.Tune, S.soundStyleBtn, primaryColor, onClick = onOpenSoundStyle)
-                    SettingsFlatRow(Icons.Default.GraphicEq, S.eqBtn, primaryColor, onClick = onOpenEq)
-                    val sleepLabel = if (sleepRemainingSec > 0) "Sleep Timer: ${formatMs(sleepRemainingSec * 1000L)}" else S.sleepTimerOff
-                    SettingsFlatRow(Icons.Default.Bedtime, sleepLabel, primaryColor, onClick = onCycleSleepTimer)
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Translate, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Romanize Lyrics", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                            Text("Romaji & Hangul below lyrics", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+            ) {
+                if (expandedGroup == "appearance") {
+                    Column(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                "dark" to S.dark,
+                                "light" to S.light,
+                                "amoled" to "AMOLED"
+                            ).forEach { (id, label) ->
+                                val selected = themeMode == id
+                                val bg by androidx.compose.animation.animateColorAsState(
+                                    if (selected) primaryColor else TextInk.copy(alpha = 0.08f),
+                                    tween(180),
+                                    label = "tmBg"
+                                )
+                                Surface(
+                                    color = bg,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.weight(
+                                        1f
+                                    ).clip(
+                                        RoundedCornerShape(50)
+                                    ).clickable { onSelectThemeMode(id) }
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else TextInk,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
                         }
-                        Switch(
-                            checked = romanizeLyrics,
-                            onCheckedChange = onToggleRomanizeLyrics,
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(BUILTIN_ACCENTS) { acc ->
+                                val selected = acc.id == accentId
+                                Surface(
+                                    color = if (selected) {
+                                        Color(
+                                            acc.primaryHex
+                                        )
+                                    } else {
+                                        TextInk.copy(alpha = 0.08f)
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clip(
+                                        RoundedCornerShape(50)
+                                    ).clickable { onSelectAccent(acc.id) }
+                                ) {
+                                    Text(
+                                        acc.name,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else TextInk,
+                                        modifier = Modifier.padding(
+                                            horizontal = 14.dp,
+                                            vertical = 7.dp
+                                        )
+                                    )
+                                }
+                            }
+                            item {
+                                val selected = accentId == "custom"
+                                Surface(
+                                    color = if (selected) {
+                                        Color(
+                                            customAccentHex
+                                        )
+                                    } else {
+                                        TextInk.copy(alpha = 0.08f)
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clip(
+                                        RoundedCornerShape(50)
+                                    ).clickable { showColorPicker = true }
+                                ) {
+                                    Text(
+                                        S.customColor,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else TextInk,
+                                        modifier = Modifier.padding(
+                                            horizontal = 14.dp,
+                                            vertical = 7.dp
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    S.dynamicIsland,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    if (!hasOverlay) S.dynamicIslandHintOff else S.dynamicIslandHintOn,
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = dynamicIslandEnabled && hasOverlay,
+                                onCheckedChange = { checked ->
+                                    hasOverlay = Settings.canDrawOverlays(context)
+                                    if (checked && !hasOverlay) {
+                                        onToggleDynamicIsland(true)
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:${context.packageName}")
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } else {
+                                        onToggleDynamicIsland(checked)
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+
+            // 2. Audio & Playback
+            SettingsGroupHeader(
+                icon = Icons.Default.GraphicEq,
+                title = S.audioPlaybackTitle,
+                subtitle = "${audioQuality.uppercase()} \u2022 ${S.soundStyleBtn} \u2022 ${S.eqBtn}",
+                expanded = expandedGroup == "audio",
+                primaryColor = primaryColor,
+                onClick = { expandedGroup = if (expandedGroup == "audio") "" else "audio" }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(
+                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                    )
+            ) {
+                if (expandedGroup == "audio") {
+                    Column(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                "high" to "Best (Max)",
+                                "medium" to "Normal (128k)",
+                                "low" to "Saver (48k)"
+                            ).forEach { (id, label) ->
+                                val selected = audioQuality == id
+                                Surface(
+                                    color = if (selected) {
+                                        primaryColor
+                                    } else {
+                                        TextInk.copy(
+                                            alpha = 0.08f
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.weight(
+                                        1f
+                                    ).clip(
+                                        RoundedCornerShape(50)
+                                    ).clickable { onSelectAudioQuality(id) }
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else TextInk,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            "Streaming selects highest source bitrate (~160–256kbps Opus/AAC). Local FLAC/WAV plays in native Lossless.",
+                            fontSize = 11.sp,
+                            color = TextInk.copy(alpha = 0.55f),
+                            lineHeight = 15.sp
+                        )
+                        SettingsFlatRow(
+                            Icons.Default.Tune,
+                            S.soundStyleBtn,
+                            primaryColor,
+                            onClick = onOpenSoundStyle
+                        )
+                        SettingsFlatRow(
+                            Icons.Default.GraphicEq,
+                            S.eqBtn,
+                            primaryColor,
+                            onClick = onOpenEq
+                        )
+                        Text(
+                            "Crossfade / Gapless",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextInk.copy(alpha = 0.72f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                0 to "Gapless",
+                                2 to "2s",
+                                4 to "4s",
+                                6 to "6s",
+                                10 to "10s"
+                            ).forEach { (sec, lbl) ->
+                                val sel = crossfadeSeconds == sec
+                                Surface(
+                                    color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.weight(
+                                        1f
+                                    ).clip(
+                                        RoundedCornerShape(50)
+                                    ).clickable { onSelectCrossfade(sec) }
+                                ) {
+                                    Text(
+                                        lbl,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (sel) Color.White else TextInk,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                        val sleepLabel = when {
+                            sleepAtEndOfTrack -> "Sleep Timer: End of Track"
+                            sleepRemainingSec > 0 -> "Sleep Timer: ${formatMs(
+                                sleepRemainingSec * 1000L
+                            )}"
+                            else -> S.sleepTimerOff
+                        }
+                        SettingsFlatRow(
+                            Icons.Default.Bedtime,
+                            sleepLabel,
+                            primaryColor,
+                            onClick = onCycleSleepTimer
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Translate,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Romanize Lyrics",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Romaji & Hangul below lyrics",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = romanizeLyrics,
+                                onCheckedChange = onToggleRomanizeLyrics,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.GTranslate,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Translate Lyrics",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Terjemahkan lirik ke bahasa aplikasi",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = translateLyrics,
+                                onCheckedChange = onToggleTranslateLyrics,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.FastForward,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Skip Silence",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Lewati jeda hening otomatis",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = skipSilenceEnabled,
+                                onCheckedChange = onToggleSkipSilence,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Equalizer,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Audio Normalization",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Seimbangkan volume antar lagu",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = audioNormalizationEnabled,
+                                onCheckedChange = onToggleAudioNormalization,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "SponsorBlock",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Lewati intro/outro non-musik otomatis",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = sponsorBlockEnabled,
+                                onCheckedChange = onToggleSponsorBlock,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                        Text(
+                            "Content Filter",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextInk.copy(alpha = 0.72f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                "all" to "Semua",
+                                "sfw" to "SFW",
+                                "explicit" to "Explicit"
+                            ).forEach { (id, lbl) ->
+                                val sel = contentFilterMode == id
+                                Surface(
+                                    color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.weight(
+                                        1f
+                                    ).clip(
+                                        RoundedCornerShape(50)
+                                    ).clickable { onSelectContentFilter(id) }
+                                ) {
+                                    Text(
+                                        lbl,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (sel) Color.White else TextInk,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.FilterAlt,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Filter AI Content",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Sembunyikan lagu AI-generated di hasil cari",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = filterAiContent,
+                                onCheckedChange = onToggleFilterAiContent,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+
+            // 3. Integrations (Discord Soon, ListenBrainz, Listen Together)
+            val ltLabel = if (listenRoomCode != null) "${S.listenTogether}: ${listenStatus ?: listenRoomCode}" else S.listenTogether
+            val lbLabel = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "ListenBrainz: Aktif" else "ListenBrainz Scrobbler"
+            var showListenBrainzDialog by remember { mutableStateOf(false) }
+            SettingsGroupHeader(
+                icon = Icons.Default.Hub,
+                title = S.integrationsTitle,
+                subtitle = "$lbLabel \u2022 $ltLabel",
+                expanded = expandedGroup == "integrations",
+                primaryColor = primaryColor,
+                onClick = { expandedGroup = if (expandedGroup == "integrations") "" else "integrations" }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(
+                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                    )
+            ) {
+                if (expandedGroup == "integrations") {
+                    Column(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        SettingsFlatRow(Icons.Default.LibraryMusic, lbLabel, primaryColor, onClick = {
+                            showListenBrainzDialog = true
+                        })
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            DiscordGlyphIcon(
+                                tint = TextInk.copy(alpha = 0.6f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Discord",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = TextInk.copy(alpha = 0.65f)
+                                )
+                                Text(
+                                    "Profile activity \u00B7 Soon",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.45f)
+                                )
+                            }
+                            Surface(
+                                color = Color.White.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    "Soon",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextInk,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        SettingsFlatRow(
+                            Icons.Default.Group,
+                            ltLabel,
+                            primaryColor,
+                            onClick = onOpenListenTogether
                         )
                     }
                 }
             }
-        }
-        HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+            if (showListenBrainzDialog) {
+                var lbEnabledDraft by remember { mutableStateOf(listenBrainzEnabled) }
+                var lbTokenDraft by remember { mutableStateOf(listenBrainzToken) }
+                AlertDialog(
+                    onDismissRequest = { showListenBrainzDialog = false },
+                    containerColor = CardDark,
+                    titleContentColor = TextInk,
+                    textContentColor = TextInk,
+                    title = { Text("ListenBrainz Scrobbling") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "Tempel User Token dari listenbrainz.org/settings untuk mencatat riwayat putar otomatis.",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.7f)
+                            )
+                            OutlinedTextField(
+                                value = lbTokenDraft,
+                                onValueChange = { lbTokenDraft = it },
+                                placeholder = { Text("User Token...") },
+                                singleLine = true
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Aktifkan Scrobble",
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Switch(
+                                    checked = lbEnabledDraft,
+                                    onCheckedChange = { lbEnabledDraft = it }
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            onSaveListenBrainz(lbEnabledDraft, lbTokenDraft)
+                            showListenBrainzDialog = false
+                        }) { Text("Simpan", color = primaryColor) }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { showListenBrainzDialog = false }
+                        ) { Text("Batal", color = TextInk) }
+                    }
+                )
+            }
+            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
 
-        // 3. Integrations (Discord Soon, Listen Together)
-        val ltLabel = if (listenRoomCode != null) "${S.listenTogether}: ${listenStatus ?: listenRoomCode}" else S.listenTogether
-        SettingsGroupHeader(
-            icon = Icons.Default.Hub,
-            title = S.integrationsTitle,
-            subtitle = "Discord (Soon) \u2022 $ltLabel",
-            expanded = expandedGroup == "integrations",
-            primaryColor = primaryColor,
-            onClick = { expandedGroup = if (expandedGroup == "integrations") "" else "integrations" }
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
-        ) {
-            if (expandedGroup == "integrations") {
-                Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // 4. Language & Region
+            SettingsGroupHeader(
+                icon = Icons.Default.Language,
+                title = "${S.language} & ${S.countryRegion}",
+                subtitle = "$currentLangLabel \u2022 $currentCountryLabel",
+                expanded = expandedGroup == "region",
+                primaryColor = primaryColor,
+                onClick = { expandedGroup = if (expandedGroup == "region") "" else "region" }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(
+                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                    )
+            ) {
+                if (expandedGroup == "region") {
+                    Column(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        DiscordGlyphIcon(tint = TextInk.copy(alpha = 0.6f), modifier = Modifier.size(22.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Discord", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk.copy(alpha = 0.65f))
-                            Text("Profile activity \u00B7 Soon", fontSize = 12.sp, color = TextInk.copy(alpha = 0.45f))
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                color = TextInk.copy(alpha = 0.06f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().clip(
+                                    RoundedCornerShape(12.dp)
+                                ).clickable { langExpanded = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = 14.dp,
+                                        vertical = 12.dp
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${S.language}: $currentLangLabel",
+                                        fontSize = 14.sp,
+                                        color = TextInk,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        Icons.Default.ArrowDropDown,
+                                        contentDescription = null,
+                                        tint = TextInk
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = langExpanded,
+                                onDismissRequest = {
+                                    langExpanded = false
+                                },
+                                containerColor = CardDark,
+                                modifier = Modifier.heightIn(
+                                    max = 320.dp
+                                )
+                            ) {
+                                SUPPORTED_LANGUAGES.forEach { (code, label) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                label,
+                                                fontWeight = if (code == language) FontWeight.Bold else FontWeight.Normal,
+                                                color = TextInk
+                                            )
+                                        },
+                                        onClick = {
+                                            langExpanded = false
+                                            onSelectLanguage(code)
+                                        }
+                                    )
+                                }
+                            }
                         }
-                        Surface(color = Color.White.copy(alpha = 0.12f), shape = RoundedCornerShape(50)) {
-                            Text("Soon", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextInk, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                color = TextInk.copy(alpha = 0.06f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().clip(
+                                    RoundedCornerShape(12.dp)
+                                ).clickable {
+                                    countryExpanded = true
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = 14.dp,
+                                        vertical = 12.dp
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${S.countryRegion}: $currentCountryLabel",
+                                        fontSize = 14.sp,
+                                        color = TextInk,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        Icons.Default.ArrowDropDown,
+                                        contentDescription = null,
+                                        tint = TextInk
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = countryExpanded,
+                                onDismissRequest = {
+                                    countryExpanded = false
+                                },
+                                containerColor = CardDark,
+                                modifier = Modifier.heightIn(
+                                    max = 320.dp
+                                )
+                            ) {
+                                SUPPORTED_COUNTRIES.forEach { (code, label) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "$code \u2022 $label",
+                                                fontWeight = if (code == country) FontWeight.Bold else FontWeight.Normal,
+                                                color = TextInk
+                                            )
+                                        },
+                                        onClick = {
+                                            countryExpanded = false
+                                            onSelectCountry(code)
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
-                    SettingsFlatRow(Icons.Default.Group, ltLabel, primaryColor, onClick = onOpenListenTogether)
                 }
             }
-        }
-        HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-
-        // 4. Language & Region
-        SettingsGroupHeader(
-            icon = Icons.Default.Language,
-            title = "${S.language} & ${S.countryRegion}",
-            subtitle = "$currentLangLabel \u2022 $currentCountryLabel",
-            expanded = expandedGroup == "region",
-            primaryColor = primaryColor,
-            onClick = { expandedGroup = if (expandedGroup == "region") "" else "region" }
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
-        ) {
-            if (expandedGroup == "region") {
-                Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Surface(
-                            color = TextInk.copy(alpha = 0.06f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { langExpanded = true }
-                        ) {
-                            Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${S.language}: $currentLangLabel", fontSize = 14.sp, color = TextInk, modifier = Modifier.weight(1f))
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextInk)
-                            }
-                        }
-                        DropdownMenu(expanded = langExpanded, onDismissRequest = { langExpanded = false }, containerColor = CardDark, modifier = Modifier.heightIn(max = 320.dp)) {
-                            SUPPORTED_LANGUAGES.forEach { (code, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label, fontWeight = if (code == language) FontWeight.Bold else FontWeight.Normal, color = TextInk) },
-                                    onClick = { langExpanded = false; onSelectLanguage(code) }
-                                )
-                            }
-                        }
+            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+            SettingsGroupHeader(
+                icon = Icons.Default.Storage,
+                title = S.storageTitle,
+                subtitle = S.storageSubtitle,
+                expanded = false,
+                primaryColor = primaryColor,
+                onClick = onOpenStorage
+            )
+            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+            var backupMessage by remember { mutableStateOf<String?>(null) }
+            val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+                    "application/json"
+                )
+            ) { uri ->
+                if (uri != null) onExportBackup(uri) { backupMessage = it }
+            }
+            val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) onImportBackup(uri) { backupMessage = it }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("swara-backup.json") },
+                        shape = RoundedCornerShape(50),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            TextInk.copy(alpha = 0.22f)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            "Backup Data",
+                            fontSize = 12.sp,
+                            color = TextInk,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Surface(
-                            color = TextInk.copy(alpha = 0.06f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { countryExpanded = true }
-                        ) {
-                            Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${S.countryRegion}: $currentCountryLabel", fontSize = 14.sp, color = TextInk, modifier = Modifier.weight(1f))
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextInk)
-                            }
-                        }
-                        DropdownMenu(expanded = countryExpanded, onDismissRequest = { countryExpanded = false }, containerColor = CardDark, modifier = Modifier.heightIn(max = 320.dp)) {
-                            SUPPORTED_COUNTRIES.forEach { (code, label) ->
-                                DropdownMenuItem(
-                                    text = { Text("$code \u2022 $label", fontWeight = if (code == country) FontWeight.Bold else FontWeight.Normal, color = TextInk) },
-                                    onClick = { countryExpanded = false; onSelectCountry(code) }
-                                )
-                            }
-                        }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        shape = RoundedCornerShape(50),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            primaryColor.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            "Restore Data",
+                            fontSize = 12.sp,
+                            color = TextInk,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
+                backupMessage?.let { msg ->
+                    Text(
+                        msg,
+                        fontSize = 11.sp,
+                        color = primaryColor,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
             }
+            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+            val settingsCtx = androidx.compose.ui.platform.LocalContext.current
+            val currentVersion = remember(settingsCtx) {
+                runCatching {
+                    settingsCtx.packageManager.getPackageInfo(settingsCtx.packageName, 0).versionName ?: "1.0.0"
+                }.getOrDefault("1.0.0")
+            }
+            SettingsGroupHeader(
+                icon = Icons.Default.Info,
+                title = S.aboutTitle,
+                subtitle = S.aboutSubtitle.replace("1.0.0", currentVersion),
+                expanded = false,
+                primaryColor = primaryColor,
+                onClick = onOpenAbout
+            )
+            Spacer(Modifier.height(140.dp))
         }
-        HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-        SettingsGroupHeader(
-            icon = Icons.Default.Storage,
-            title = S.storageTitle,
-            subtitle = S.storageSubtitle,
-            expanded = false,
-            primaryColor = primaryColor,
-            onClick = onOpenStorage
-        )
-        HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-        val settingsCtx = androidx.compose.ui.platform.LocalContext.current
-        val currentVersion = remember(settingsCtx) {
-            runCatching {
-                settingsCtx.packageManager.getPackageInfo(settingsCtx.packageName, 0).versionName ?: "1.0.0"
-            }.getOrDefault("1.0.0")
-        }
-        SettingsGroupHeader(
-            icon = Icons.Default.Info,
-            title = S.aboutTitle,
-            subtitle = S.aboutSubtitle.replace("1.0.0", currentVersion),
-            expanded = false,
-            primaryColor = primaryColor,
-            onClick = onOpenAbout
-        )
-        Spacer(Modifier.height(140.dp))
-    }
     }
 
     if (showColorPicker) {
-        val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(customAccentHex.toInt(), it) } }
+        val hsv =
+            remember {
+                FloatArray(
+                    3
+                ).also { android.graphics.Color.colorToHSV(customAccentHex.toInt(), it) }
+            }
         var hue by remember { mutableFloatStateOf(hsv[0]) }
         var sat by remember { mutableFloatStateOf(hsv[1].coerceAtLeast(0.4f)) }
         var valBri by remember { mutableFloatStateOf(hsv[2].coerceAtLeast(0.6f)) }
@@ -433,7 +1037,10 @@ internal fun SettingsScreen(
             textContentColor = TextInk,
             title = { Text("Pilih Warna Bebas", color = TextInk) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -443,7 +1050,9 @@ internal fun SettingsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "#${(previewArgb and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')}",
+                            "#${(previewArgb and 0xFFFFFFL).toString(
+                                16
+                            ).uppercase().padStart(6, '0')}",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
@@ -460,7 +1069,10 @@ internal fun SettingsScreen(
                                     val dx = offset.x - cx
                                     val dy = offset.y - cy
                                     val r = minOf(cx, cy)
-                                    val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtMost(r)
+                                    val dist = kotlin.math.hypot(
+                                        dx.toDouble(),
+                                        dy.toDouble()
+                                    ).toFloat().coerceAtMost(r)
                                     val angle = ((Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 360.0) % 360.0).toFloat()
                                     hue = angle
                                     sat = (dist / r).coerceIn(0f, 1f)
@@ -474,7 +1086,10 @@ internal fun SettingsScreen(
                                     val dx = change.position.x - cx
                                     val dy = change.position.y - cy
                                     val r = minOf(cx, cy)
-                                    val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtMost(r)
+                                    val dist = kotlin.math.hypot(
+                                        dx.toDouble(),
+                                        dy.toDouble()
+                                    ).toFloat().coerceAtMost(r)
                                     val angle = ((Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 360.0) % 360.0).toFloat()
                                     hue = angle
                                     sat = (dist / r).coerceIn(0f, 1f)
@@ -488,8 +1103,13 @@ internal fun SettingsScreen(
                             drawCircle(
                                 brush = Brush.sweepGradient(
                                     listOf(
-                                        Color.Red, Color.Yellow, Color.Green,
-                                        Color.Cyan, Color.Blue, Color.Magenta, Color.Red
+                                        Color.Red,
+                                        Color.Yellow,
+                                        Color.Green,
+                                        Color.Cyan,
+                                        Color.Blue,
+                                        Color.Magenta,
+                                        Color.Red
                                     ),
                                     center = Offset(cx, cy)
                                 ),
@@ -506,12 +1126,27 @@ internal fun SettingsScreen(
                             val rad = Math.toRadians(hue.toDouble())
                             val px = cx + kotlin.math.cos(rad).toFloat() * sat * r
                             val py = cy + kotlin.math.sin(rad).toFloat() * sat * r
-                            drawCircle(color = Color.White, radius = 11f, center = Offset(px, py), style = Stroke(width = 4f))
+                            drawCircle(
+                                color = Color.White,
+                                radius = 11f,
+                                center = Offset(px, py),
+                                style = Stroke(width = 4f)
+                            )
                             drawCircle(color = previewColor, radius = 8f, center = Offset(px, py))
                         }
                     }
                     Text("Kecerahan: ${(valBri * 100).toInt()}%", fontSize = 12.sp, color = TextInk)
-                    Slider(value = valBri, onValueChange = { valBri = it }, valueRange = 0.35f..1f, colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor))
+                    Slider(
+                        value = valBri,
+                        onValueChange = {
+                            valBri = it
+                        },
+                        valueRange = 0.35f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = previewColor,
+                            activeTrackColor = previewColor
+                        )
+                    )
                 }
             },
             confirmButton = {
@@ -557,6 +1192,7 @@ internal fun UserPlaylistOverlay(
     onSaveToPlaylist: (Track) -> Unit,
     onRemoveTrack: (Track) -> Unit,
     onEditPlaylist: (String, Uri?) -> Unit,
+    onExportM3u: (UserPlaylist, Uri, (String) -> Unit) -> Unit = { _, _, _ -> }
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -570,6 +1206,16 @@ internal fun UserPlaylistOverlay(
     val coverPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri -> if (uri != null) pickedCoverUri = uri }
+    val m3uCtx = androidx.compose.ui.platform.LocalContext.current
+    val m3uExporter = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        if (uri != null) {
+            onExportM3u(playlist, uri) { msg ->
+                android.widget.Toast.makeText(m3uCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val displayedTracks = remember(playlist.tracks, searchQuery, sortMode) {
         val base = when (sortMode) {
@@ -580,7 +1226,13 @@ internal fun UserPlaylistOverlay(
             else -> playlist.tracks
         }
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) base else base.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }
+        if (q.isEmpty()) {
+            base
+        } else {
+            base.filter {
+                it.title.lowercase().contains(q) || it.artist.lowercase().contains(q)
+            }
+        }
     }
 
     val coverModel: Any? = when {
@@ -596,7 +1248,9 @@ internal fun UserPlaylistOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(primaryColor.copy(alpha = 0.22f), BgDark, BgDark)))
+                .background(
+                    Brush.verticalGradient(listOf(primaryColor.copy(alpha = 0.22f), BgDark, BgDark))
+                )
                 .pointerInput(Unit) { detectTapGestures { } }
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
@@ -604,161 +1258,251 @@ internal fun UserPlaylistOverlay(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = if (currentTrack != null) 108.dp else 40.dp)
             ) {
-            item(key = "pl_top_bar") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextInk)
-                    }
-                    if (searchOpen) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search playlist...", color = TextInk.copy(alpha = 0.5f)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(24.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = primaryColor,
-                                unfocusedBorderColor = TextInk.copy(alpha = 0.2f),
-                                focusedTextColor = TextInk,
-                                unfocusedTextColor = TextInk,
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { searchOpen = false; searchQuery = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close Search", tint = TextInk)
-                        }
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { searchOpen = true }) {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = TextInk)
-                        }
-                    }
-                }
-            }
-
-            item(key = "pl_hero") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        color = CardDark,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.size(188.dp)
+                item(key = "pl_top_bar") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(
+                            horizontal = 8.dp,
+                            vertical = 6.dp
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (coverModel != null) {
-                            AsyncImage(model = coverModel, contentDescription = playlist.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        IconButton(onClick = onClose) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                tint = TextInk
+                            )
+                        }
+                        if (searchOpen) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = {
+                                    Text(
+                                        "Search playlist...",
+                                        color = TextInk.copy(alpha = 0.5f)
+                                    )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(24.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = primaryColor,
+                                    unfocusedBorderColor = TextInk.copy(alpha = 0.2f),
+                                    focusedTextColor = TextInk,
+                                    unfocusedTextColor = TextInk
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = {
+                                searchOpen = false
+                                searchQuery = ""
+                            }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Close Search",
+                                    tint = TextInk
+                                )
+                            }
                         } else {
-                            Box(modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = TextInk, modifier = Modifier.size(56.dp))
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { searchOpen = true }) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = "Search",
+                                    tint = TextInk
+                                )
                             }
                         }
                     }
-                    Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = TextInk, textAlign = TextAlign.Center)
-                    Text("${playlist.tracks.size} ${S.songUnit}", fontSize = 13.sp, color = TextInk.copy(alpha = 0.65f))
+                }
 
-                    Row(
-                        modifier = Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                item(key = "pl_hero") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(
+                            horizontal = 24.dp,
+                            vertical = 8.dp
+                        ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
-                            color = TextInk.copy(alpha = 0.1f),
-                            shape = CircleShape,
-                            modifier = Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !anyDownloading, onClick = onDownloadAll)
+                            color = CardDark,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.size(188.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (anyDownloading) {
-                                    CircularProgressIndicator(color = primaryColor, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                                } else {
+                            if (coverModel != null) {
+                                AsyncImage(
+                                    model = coverModel,
+                                    contentDescription = playlist.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxSize().background(
+                                        Color.White.copy(alpha = 0.08f)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(
-                                        if (allDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
-                                        contentDescription = "Download Playlist",
+                                        Icons.AutoMirrored.Filled.QueueMusic,
+                                        contentDescription = null,
+                                        tint = TextInk,
+                                        modifier = Modifier.size(56.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            playlist.name,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextInk,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            "${playlist.tracks.size} ${S.songUnit}",
+                            fontSize = 13.sp,
+                            color = TextInk.copy(alpha = 0.65f)
+                        )
+
+                        Row(
+                            modifier = Modifier.padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = TextInk.copy(alpha = 0.1f),
+                                shape = CircleShape,
+                                modifier = Modifier.size(
+                                    44.dp
+                                ).clip(
+                                    CircleShape
+                                ).clickable(enabled = !anyDownloading, onClick = onDownloadAll)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (anyDownloading) {
+                                        CircularProgressIndicator(
+                                            color = primaryColor,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            if (allDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                                            contentDescription = "Download Playlist",
+                                            tint = TextInk,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                color = TextInk.copy(alpha = 0.1f),
+                                shape = CircleShape,
+                                modifier = Modifier.size(44.dp).clip(CircleShape).clickable {
+                                    editName = playlist.name
+                                    pickedCoverUri = null
+                                    showEditDialog = true
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Edit Playlist",
+                                        tint = TextInk,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = TextInk,
+                                shape = CircleShape,
+                                modifier = Modifier.size(56.dp).clip(CircleShape).clickable {
+                                    if (playlistActive) {
+                                        onTogglePlayPause()
+                                    } else if (displayedTracks.isNotEmpty()) {
+                                        onPlay(
+                                            displayedTracks,
+                                            0
+                                        )
+                                    }
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        if (playlistActive && isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = S.playBtn,
+                                        tint = BgDark,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = TextInk.copy(alpha = 0.1f),
+                                shape = CircleShape,
+                                modifier = Modifier.size(
+                                    44.dp
+                                ).clip(CircleShape).clickable { onShufflePlay(displayedTracks) }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Shuffle,
+                                        contentDescription = "Shuffle",
+                                        tint = TextInk,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = TextInk.copy(alpha = 0.1f),
+                                shape = CircleShape,
+                                modifier = Modifier.size(
+                                    44.dp
+                                ).clip(CircleShape).clickable { showMenuSheet = true }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.MoreVert,
+                                        contentDescription = "More",
                                         tint = TextInk,
                                         modifier = Modifier.size(21.dp)
                                     )
                                 }
                             }
                         }
-                        Surface(
-                            color = TextInk.copy(alpha = 0.1f),
-                            shape = CircleShape,
-                            modifier = Modifier.size(44.dp).clip(CircleShape).clickable {
-                                editName = playlist.name
-                                pickedCoverUri = null
-                                showEditDialog = true
-                            }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit Playlist", tint = TextInk, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        Surface(
-                            color = TextInk,
-                            shape = CircleShape,
-                            modifier = Modifier.size(56.dp).clip(CircleShape).clickable {
-                                if (playlistActive) onTogglePlayPause()
-                                else if (displayedTracks.isNotEmpty()) onPlay(displayedTracks, 0)
-                            }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    if (playlistActive && isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = S.playBtn,
-                                    tint = BgDark,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            color = TextInk.copy(alpha = 0.1f),
-                            shape = CircleShape,
-                            modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onShufflePlay(displayedTracks) }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = TextInk, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        Surface(
-                            color = TextInk.copy(alpha = 0.1f),
-                            shape = CircleShape,
-                            modifier = Modifier.size(44.dp).clip(CircleShape).clickable { showMenuSheet = true }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextInk, modifier = Modifier.size(21.dp))
-                            }
-                        }
                     }
                 }
-            }
 
-            itemsIndexed(displayedTracks, key = { idx, t -> "${playlist.id}_${idx}_${t.id}" }) { idx, t ->
-                TrackRow(
-                    track = t,
-                    isLiked = t.id in likedIds,
-                    isDownloaded = t.id in downloadedIds,
-                    isDownloading = t.id in downloadingIds,
-                    primaryColor = primaryColor,
-                    isCurrent = currentTrack?.id == t.id,
-                    onClick = { onPlay(displayedTracks, idx) },
-                    onToggleLike = { onToggleLike(t) },
-                    onAddToQueue = { onAddToQueue(t) },
-                    onDownload = { onDownloadTrack(t) },
-                    onSaveToPlaylist = { onSaveToPlaylist(t) },
-                    onRemoveFromPlaylist = { onRemoveTrack(t) },
-                )
+                itemsIndexed(
+                    displayedTracks,
+                    key = { idx, t -> "${playlist.id}_${idx}_${t.id}" }
+                ) { idx, t ->
+                    TrackRow(
+                        track = t,
+                        isLiked = t.id in likedIds,
+                        isDownloaded = t.id in downloadedIds,
+                        isDownloading = t.id in downloadingIds,
+                        primaryColor = primaryColor,
+                        isCurrent = currentTrack?.id == t.id,
+                        onClick = { onPlay(displayedTracks, idx) },
+                        onToggleLike = { onToggleLike(t) },
+                        onAddToQueue = { onAddToQueue(t) },
+                        onDownload = { onDownloadTrack(t) },
+                        onSaveToPlaylist = { onSaveToPlaylist(t) },
+                        onRemoveFromPlaylist = { onRemoveTrack(t) }
+                    )
+                }
             }
-        }
 
             if (currentTrack != null) {
                 Surface(
                     color = CardDark.copy(alpha = 0.94f),
                     shape = RoundedCornerShape(28.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        Color.White.copy(alpha = 0.16f)
+                    ),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -778,13 +1522,28 @@ internal fun UserPlaylistOverlay(
                             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(currentTrack.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(currentTrack.artist, fontSize = 11.sp, color = TextInk.copy(alpha = 0.68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                currentTrack.title,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = TextInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                currentTrack.artist,
+                                fontSize = 11.sp,
+                                color = TextInk.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Surface(
                             color = TextInk,
                             shape = CircleShape,
-                            modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onTogglePlayPause)
+                            modifier = Modifier.size(
+                                36.dp
+                            ).clip(CircleShape).clickable(onClick = onTogglePlayPause)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -796,7 +1555,12 @@ internal fun UserPlaylistOverlay(
                             }
                         }
                         IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = TextInk, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = "Next",
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -812,21 +1576,39 @@ internal fun UserPlaylistOverlay(
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = 18.dp,
+                        vertical = 10.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (coverModel != null) {
-                        AsyncImage(model = coverModel, contentDescription = playlist.name, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
+                        AsyncImage(
+                            model = coverModel,
+                            contentDescription = playlist.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))
+                        )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(playlist.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextInk)
-                        Text("${playlist.tracks.size} ${S.songUnit}", fontSize = 12.sp, color = TextInk.copy(alpha = 0.65f))
+                        Text(
+                            playlist.name,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = TextInk
+                        )
+                        Text(
+                            "${playlist.tracks.size} ${S.songUnit}",
+                            fontSize = 12.sp,
+                            color = TextInk.copy(alpha = 0.65f)
+                        )
                     }
                 }
                 HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
                 PlaylistMenuRow(Icons.Default.PlaylistPlay, "Play next") {
-                    showMenuSheet = false; onPlayNextList(displayedTracks)
+                    showMenuSheet = false
+                    onPlayNextList(displayedTracks)
                 }
                 val sortLabel = when (sortMode) {
                     "newest" -> "Sort: Newest first"
@@ -840,16 +1622,23 @@ internal fun UserPlaylistOverlay(
                     showSortSheet = true
                 }
                 PlaylistMenuRow(Icons.AutoMirrored.Filled.PlaylistAdd, "Add all to queue") {
-                    showMenuSheet = false; displayedTracks.forEach { onAddToQueue(it) }
+                    showMenuSheet = false
+                    displayedTracks.forEach { onAddToQueue(it) }
                 }
                 PlaylistMenuRow(Icons.Default.Download, "Download playlist") {
-                    showMenuSheet = false; onDownloadAll()
+                    showMenuSheet = false
+                    onDownloadAll()
                 }
                 PlaylistMenuRow(Icons.Default.Edit, "Edit playlist") {
                     showMenuSheet = false
                     editName = playlist.name
                     pickedCoverUri = null
                     showEditDialog = true
+                }
+                PlaylistMenuRow(Icons.Default.IosShare, "Export .m3u") {
+                    showMenuSheet = false
+                    val safeName = playlist.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "playlist" }
+                    m3uExporter.launch("$safeName.m3u")
                 }
             }
         }
@@ -863,10 +1652,19 @@ internal fun UserPlaylistOverlay(
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = 20.dp,
+                        vertical = 10.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Sort track list by", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextInk, modifier = Modifier.weight(1f))
+                    Text(
+                        "Sort track list by",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = TextInk,
+                        modifier = Modifier.weight(1f)
+                    )
                     IconButton(onClick = { showSortSheet = false }) {
                         Icon(Icons.Default.Close, contentDescription = "Close", tint = TextInk)
                     }
@@ -877,22 +1675,35 @@ internal fun UserPlaylistOverlay(
                     "newest" to "Newest first",
                     "oldest" to "Oldest first",
                     "title" to "Title",
-                    "artist" to "Artist",
+                    "artist" to "Artist"
                 ).forEach { (id, label) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { sortMode = id; showSortSheet = false }
+                            .clickable {
+                                sortMode = id
+                                showSortSheet = false
+                            }
                             .padding(horizontal = 20.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         if (sortMode == id) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(22.dp)
+                            )
                         } else {
                             Spacer(Modifier.size(22.dp))
                         }
-                        Text(label, fontSize = 16.sp, fontWeight = if (sortMode == id) FontWeight.Bold else FontWeight.Normal, color = TextInk)
+                        Text(
+                            label,
+                            fontSize = 16.sp,
+                            fontWeight = if (sortMode == id) FontWeight.Bold else FontWeight.Normal,
+                            color = TextInk
+                        )
                     }
                 }
             }
@@ -907,18 +1718,33 @@ internal fun UserPlaylistOverlay(
             textContentColor = TextInk,
             title = { Text("Edit Playlist", fontWeight = FontWeight.Bold, color = TextInk) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     val previewModel: Any? = pickedCoverUri ?: coverModel
                     Surface(
                         color = BgDark,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(110.dp).clip(RoundedCornerShape(14.dp)).clickable { coverPicker.launch("image/*") }
+                        modifier = Modifier.size(110.dp).clip(RoundedCornerShape(14.dp)).clickable {
+                            coverPicker.launch("image/*")
+                        }
                     ) {
                         if (previewModel != null) {
-                            AsyncImage(model = previewModel, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            AsyncImage(
+                                model = previewModel,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         } else {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Pick Photo", tint = TextInk, modifier = Modifier.size(34.dp))
+                                Icon(
+                                    Icons.Default.AddPhotoAlternate,
+                                    contentDescription = "Pick Photo",
+                                    tint = TextInk,
+                                    modifier = Modifier.size(34.dp)
+                                )
                             }
                         }
                     }
@@ -927,7 +1753,11 @@ internal fun UserPlaylistOverlay(
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TextInk)
                     ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(
+                            Icons.Default.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(Modifier.width(6.dp))
                         Text("Pilih Foto Cover", color = TextInk, fontSize = 12.sp)
                     }
@@ -940,7 +1770,7 @@ internal fun UserPlaylistOverlay(
                             focusedBorderColor = primaryColor,
                             unfocusedBorderColor = TextInk.copy(alpha = 0.25f),
                             focusedTextColor = TextInk,
-                            unfocusedTextColor = TextInk,
+                            unfocusedTextColor = TextInk
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -953,7 +1783,9 @@ internal fun UserPlaylistOverlay(
                 }) { Text("Simpan", color = TextInk, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showEditDialog = false }) { Text("Batal", color = TextInk.copy(alpha = 0.7f)) }
+                TextButton(onClick = {
+                    showEditDialog = false
+                }) { Text("Batal", color = TextInk.copy(alpha = 0.7f)) }
             }
         )
     }
@@ -973,26 +1805,42 @@ internal fun PlaylistSheetContent(
     onAddToQueue: (Track) -> Unit,
     onDownload: (Track) -> Unit,
     onSaveToPlaylist: (Track) -> Unit,
-    onRemoveTrack: ((Track) -> Unit)? = null,
+    onRemoveTrack: ((Track) -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(
+                title,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             if (tracks.isNotEmpty()) {
                 Surface(
                     color = primaryColor,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onPlay(tracks, 0) }
                 ) {
-                    Text(S.playAll, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    Text(
+                        S.playAll,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
             }
         }
         if (isLoading) {
-            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator(color = primaryColor)
             }
         } else {
@@ -1009,7 +1857,7 @@ internal fun PlaylistSheetContent(
                         onAddToQueue = { onAddToQueue(t) },
                         onDownload = { onDownload(t) },
                         onSaveToPlaylist = { onSaveToPlaylist(t) },
-                        onRemoveFromPlaylist = onRemoveTrack?.let { fn -> { fn(t) } },
+                        onRemoveFromPlaylist = onRemoveTrack?.let { fn -> { fn(t) } }
                     )
                 }
             }
@@ -1019,18 +1867,15 @@ internal fun PlaylistSheetContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AboutOverlay(
-    primaryColor: Color,
-    glowColor: Color,
-    onClose: () -> Unit,
-) {
+internal fun AboutOverlay(primaryColor: Color, glowColor: Color, onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val pkgInfo = remember(ctx) {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
     }
     val appVersion = pkgInfo?.versionName ?: "1.0.0"
-    val abiLabel = remember { android.os.Build.SUPPORTED_ABIS.firstOrNull()?.uppercase() ?: "UNIVERSAL" }
+    val abiLabel =
+        remember { android.os.Build.SUPPORTED_ABIS.firstOrNull()?.uppercase() ?: "UNIVERSAL" }
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatus by remember(LangCode) { mutableStateOf(S.tapCheckUpdates) }
@@ -1067,13 +1912,20 @@ internal fun AboutOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(BgDark)
-            .background(Brush.verticalGradient(listOf(primaryColor.copy(alpha = 0.22f), glowColor.copy(alpha = 0.1f), BgDark)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(primaryColor.copy(alpha = 0.22f), glowColor.copy(alpha = 0.1f), BgDark)
+                )
+            )
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextInk)
             }
@@ -1095,19 +1947,30 @@ internal fun AboutOverlay(
                 Text("Swara", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = TextInk)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("v$appVersion", abiLabel, "GPL-3.0").forEach { badge ->
-                        Surface(color = primaryColor.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
-                            Text(badge, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextInk, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
+                        Surface(
+                            color = primaryColor.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                badge,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextInk,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Check for updates (Auralys-inspired clean pill row)
+        // Check for updates row
         Surface(
             color = CardDark,
             shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = checkUpdates)
+            modifier = Modifier.fillMaxWidth().clip(
+                RoundedCornerShape(18.dp)
+            ).clickable(onClick = checkUpdates)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1115,12 +1978,26 @@ internal fun AboutOverlay(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (isCheckingUpdate) {
-                    CircularProgressIndicator(color = primaryColor, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                    CircularProgressIndicator(
+                        color = primaryColor,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(22.dp)
+                    )
                 } else {
-                    Icon(Icons.Default.Update, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
+                    Icon(
+                        Icons.Default.Update,
+                        contentDescription = null,
+                        tint = TextInk,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(S.checkUpdates, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk)
+                    Text(
+                        S.checkUpdates,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = TextInk
+                    )
                     Text(updateStatus, fontSize = 12.sp, color = TextInk.copy(alpha = 0.65f))
                 }
                 val upd = foundUpdate
@@ -1135,7 +2012,11 @@ internal fun AboutOverlay(
                                     downloadPct = 0
                                     updateStatus = "Downloading v${upd.version}..."
                                     scope.launch {
-                                        val res = com.swara.nativeapp.ui.SwaraUpdater.downloadAndInstallApk(ctx, apk, upd.version) { pct ->
+                                        val res = com.swara.nativeapp.ui.SwaraUpdater.downloadAndInstallApk(
+                                            ctx,
+                                            apk,
+                                            upd.version
+                                        ) { pct ->
                                             downloadPct = pct
                                             updateStatus = "Downloading v${upd.version}... $pct%"
                                         }
@@ -1161,17 +2042,26 @@ internal fun AboutOverlay(
                         )
                     }
                 } else {
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextInk.copy(alpha = 0.55f))
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = TextInk.copy(alpha = 0.55f)
+                    )
                 }
             }
         }
 
         // Community & Website links (real GitHub logo, no email)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Surface(
                 color = CardDark,
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { openUrl("https://github.com/swaramusic/Swara") }
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable {
+                    openUrl("https://github.com/swaramusic/Swara")
+                }
             ) {
                 Column(
                     modifier = Modifier.padding(vertical = 14.dp),
@@ -1179,31 +2069,56 @@ internal fun AboutOverlay(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     GitHubLogoIcon(tint = TextInk, modifier = Modifier.size(22.dp))
-                    Text("GitHub", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextInk)
+                    Text(
+                        "GitHub",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextInk
+                    )
                 }
             }
             Surface(
                 color = CardDark,
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { openUrl("https://swaramusic.github.io/Swara/") }
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable {
+                    openUrl("https://swaramusic.github.io/Swara/")
+                }
             ) {
                 Column(
                     modifier = Modifier.padding(vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.Public, contentDescription = "Website", tint = TextInk, modifier = Modifier.size(22.dp))
-                    Text("Website", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextInk)
+                    Icon(
+                        Icons.Default.Public,
+                        contentDescription = "Website",
+                        tint = TextInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        "Website",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextInk
+                    )
                 }
             }
         }
 
-        // Creator / Developer (Metrolist-inspired profile + interactive bottom sheet)
-        Text(S.developerTitle, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextInk.copy(alpha = 0.72f), modifier = Modifier.padding(top = 4.dp))
+        // Creator / Developer profile + interactive bottom sheet
+        Text(
+            S.developerTitle,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            color = TextInk.copy(alpha = 0.72f),
+            modifier = Modifier.padding(top = 4.dp)
+        )
         Surface(
             color = CardDark,
             shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { showDevSheet = true }
+            modifier = Modifier.fillMaxWidth().clip(
+                RoundedCornerShape(18.dp)
+            ).clickable { showDevSheet = true }
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -1214,13 +2129,24 @@ internal fun AboutOverlay(
                     model = "https://github.com/tirtadhi.png",
                     contentDescription = "tirtadhi",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(50.dp).clip(CircleShape).background(primaryColor.copy(alpha = 0.2f))
+                    modifier = Modifier.size(
+                        50.dp
+                    ).clip(CircleShape).background(primaryColor.copy(alpha = 0.2f))
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("tirtadhi", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextInk)
+                    Text(
+                        "tirtadhi",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = TextInk
+                    )
                     Text(S.creatorLeadDev, fontSize = 12.sp, color = TextInk.copy(alpha = 0.65f))
                 }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextInk.copy(alpha = 0.55f))
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = TextInk.copy(alpha = 0.55f)
+                )
             }
         }
 
@@ -1240,7 +2166,7 @@ internal fun AboutOverlay(
         ModalBottomSheet(
             onDismissRequest = { showSupportSheet = false },
             containerColor = CardDark,
-            contentColor = TextInk,
+            contentColor = TextInk
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -1269,23 +2195,45 @@ internal fun AboutOverlay(
                 FilledTonalButton(
                     onClick = {
                         runCatching {
-                            val bmp = android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.swara_qris_qr)
+                            val bmp = android.graphics.BitmapFactory.decodeResource(
+                                ctx.resources,
+                                R.drawable.swara_qris_qr
+                            )
                             val vals = android.content.ContentValues().apply {
-                                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "swara_qris.png")
+                                put(
+                                    android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+                                    "swara_qris.png"
+                                )
                                 put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
                             }
-                            val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, vals)
+                            val uri = ctx.contentResolver.insert(
+                                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                                vals
+                            )
                             if (uri != null) {
-                                ctx.contentResolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                                ctx.contentResolver.openOutputStream(uri)?.use {
+                                    bmp.compress(
+                                        android.graphics.Bitmap.CompressFormat.PNG,
+                                        100,
+                                        it
+                                    )
+                                }
                                 qrisSaved = true
                             }
                         }
                     },
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = primaryColor, contentColor = Color.White),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = primaryColor,
+                        contentColor = Color.White
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(if (qrisSaved) S.qrSavedBtn else S.saveQrBtn, fontWeight = FontWeight.Bold)
                 }
@@ -1298,28 +2246,48 @@ internal fun AboutOverlay(
         ModalBottomSheet(
             onDismissRequest = { showDevSheet = false },
             containerColor = CardDark,
-            contentColor = TextInk,
+            contentColor = TextInk
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     AsyncImage(
                         model = "https://github.com/tirtadhi.png",
                         contentDescription = "tirtadhi",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(60.dp).clip(CircleShape).background(primaryColor.copy(alpha = 0.2f))
+                        modifier = Modifier.size(
+                            60.dp
+                        ).clip(CircleShape).background(primaryColor.copy(alpha = 0.2f))
                     )
                     Column {
-                        Text("tirtadhi", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextInk)
-                        Text(S.creatorLeadDev, fontSize = 13.sp, color = TextInk.copy(alpha = 0.68f))
+                        Text(
+                            "tirtadhi",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = TextInk
+                        )
+                        Text(
+                            S.creatorLeadDev,
+                            fontSize = 13.sp,
+                            color = TextInk.copy(alpha = 0.68f)
+                        )
                     }
                 }
                 FilledTonalButton(
-                    onClick = { showDevSheet = false; openUrl("https://github.com/tirtadhi") },
+                    onClick = {
+                        showDevSheet = false
+                        openUrl("https://github.com/tirtadhi")
+                    },
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = primaryColor, contentColor = Color.White),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = primaryColor,
+                        contentColor = Color.White
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     GitHubLogoIcon(tint = Color.White, modifier = Modifier.size(18.dp))
@@ -1327,13 +2295,23 @@ internal fun AboutOverlay(
                     Text("GitHub", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
-                    onClick = { showDevSheet = false; showSupportSheet = true },
+                    onClick = {
+                        showDevSheet = false
+                        showSupportSheet = true
+                    },
                     shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, TextInk.copy(alpha = 0.22f)),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        TextInk.copy(alpha = 0.22f)
+                    ),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = TextInk),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.QrCode2,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(S.sponsorDev, fontWeight = FontWeight.SemiBold)
                 }
@@ -1354,7 +2332,7 @@ internal fun StorageOverlay(
     onClearDownloads: () -> Unit,
     onClearCache: () -> Unit,
     onClearHistory: () -> Unit,
-    onClose: () -> Unit,
+    onClose: () -> Unit
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var downloadBytes by remember { mutableStateOf(0L) }
@@ -1372,12 +2350,24 @@ internal fun StorageOverlay(
     }
 
     fun fmtBytes(b: Long): String = when {
-        b >= 1024L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f GB", b / (1024.0 * 1024.0 * 1024.0))
+        b >= 1024L * 1024L * 1024L -> String.format(
+            java.util.Locale.US,
+            "%.1f GB",
+            b / (1024.0 * 1024.0 * 1024.0)
+        )
         b >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.0f MB", b / (1024.0 * 1024.0))
         b >= 1024L -> String.format(java.util.Locale.US, "%.0f KB", b / 1024.0)
         else -> "$b B"
     }
-    fun fmtMaxMb(mb: Int): String = if (mb >= 1024) String.format(java.util.Locale.US, "%.1f GB", mb / 1024.0) else "$mb MB"
+    fun fmtMaxMb(mb: Int): String = if (mb >= 1024) {
+        String.format(
+            java.util.Locale.US,
+            "%.1f GB",
+            mb / 1024.0
+        )
+    } else {
+        "$mb MB"
+    }
 
     Column(
         modifier = Modifier
@@ -1388,27 +2378,62 @@ internal fun StorageOverlay(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextInk)
             }
             Text(S.storageTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextInk)
         }
 
-        Text(S.storageTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextInk.copy(alpha = 0.6f), modifier = Modifier.padding(start = 4.dp))
-        Surface(color = CardDark, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            S.storageTitle,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextInk.copy(alpha = 0.6f),
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = 16.dp,
+                        vertical = 14.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.DownloadDone, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
-                    Text(S.downloadedSongsLabel, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk, modifier = Modifier.weight(1f))
-                    Text(fmtBytes(downloadBytes), fontSize = 13.sp, color = TextInk.copy(alpha = 0.65f))
+                    Icon(
+                        Icons.Default.DownloadDone,
+                        contentDescription = null,
+                        tint = TextInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        S.downloadedSongsLabel,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = TextInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        fmtBytes(downloadBytes),
+                        fontSize = 13.sp,
+                        color = TextInk.copy(alpha = 0.65f)
+                    )
                 }
                 HorizontalDivider(color = TextInk.copy(alpha = 0.06f))
-                var confirmStorageAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+                var confirmStorageAction by remember {
+                    mutableStateOf<Pair<String, () -> Unit>?>(
+                        null
+                    )
+                }
                 confirmStorageAction?.let { (msg, action) ->
                     AlertDialog(
                         onDismissRequest = { confirmStorageAction = null },
@@ -1422,10 +2447,18 @@ internal fun StorageOverlay(
                                 confirmStorageAction = null
                                 action()
                                 refreshTick++
-                            }) { Text("Hapus", color = Color(0xFFFF5A5F), fontWeight = FontWeight.Bold) }
+                            }) {
+                                Text(
+                                    "Hapus",
+                                    color = Color(0xFFFF5A5F),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         },
                         dismissButton = {
-                            TextButton(onClick = { confirmStorageAction = null }) { Text("Batal", color = TextInk) }
+                            TextButton(
+                                onClick = { confirmStorageAction = null }
+                            ) { Text("Batal", color = TextInk) }
                         }
                     )
                 }
@@ -1436,9 +2469,24 @@ internal fun StorageOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
-                    Text(S.clearAllDownloads, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextInk.copy(alpha = 0.5f))
+                    Icon(
+                        Icons.Default.DeleteSweep,
+                        contentDescription = null,
+                        tint = TextInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        S.clearAllDownloads,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = TextInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = TextInk.copy(alpha = 0.5f)
+                    )
                 }
                 HorizontalDivider(color = TextInk.copy(alpha = 0.06f))
                 Row(
@@ -1448,54 +2496,135 @@ internal fun StorageOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.History, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
-                    Text(S.clearListenHistory, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk, modifier = Modifier.weight(1f))
+                    Icon(
+                        Icons.Default.History,
+                        contentDescription = null,
+                        tint = TextInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        S.clearListenHistory,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = TextInk,
+                        modifier = Modifier.weight(1f)
+                    )
                     Text("$recentCount", fontSize = 13.sp, color = TextInk.copy(alpha = 0.55f))
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextInk.copy(alpha = 0.5f))
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = TextInk.copy(alpha = 0.5f)
+                    )
                 }
             }
         }
 
-        Text(S.songCacheSection, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextInk.copy(alpha = 0.6f), modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-        Surface(color = CardDark, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            S.songCacheSection,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextInk.copy(alpha = 0.6f),
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+        )
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = 16.dp,
+                        vertical = 12.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.CloudDone, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
-                    Text(S.enableSongCache, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk, modifier = Modifier.weight(1f))
+                    Icon(
+                        Icons.Default.CloudDone,
+                        contentDescription = null,
+                        tint = TextInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        S.enableSongCache,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = TextInk,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(
                         checked = songCacheEnabled,
                         onCheckedChange = onToggleSongCache,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = primaryColor
+                        )
                     )
                 }
                 HorizontalDivider(color = TextInk.copy(alpha = 0.06f))
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.CloudQueue, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = 16.dp,
+                        vertical = 14.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.CloudQueue,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(S.maxSongCacheSize, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk)
-                            Text(fmtMaxMb(maxSongCacheMb), fontSize = 12.sp, color = TextInk.copy(alpha = 0.65f))
+                            Text(
+                                S.maxSongCacheSize,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                fmtMaxMb(maxSongCacheMb),
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.65f)
+                            )
                         }
                     }
                     Slider(
                         value = maxSongCacheMb.toFloat(),
                         onValueChange = { onChangeMaxCacheMb(it.toInt()) },
                         valueRange = 128f..2048f,
-                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = primaryColor)
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = primaryColor
+                        )
                     )
                     val maxBytes = maxSongCacheMb.toLong() * 1024L * 1024L
-                    val ratio = if (maxBytes > 0L) (cacheBytes.toFloat() / maxBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                    val ratio = if (maxBytes > 0L) {
+                        (cacheBytes.toFloat() / maxBytes.toFloat()).coerceIn(
+                            0f,
+                            1f
+                        )
+                    } else {
+                        0f
+                    }
                     LinearProgressIndicator(
                         progress = { ratio },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                        modifier = Modifier.fillMaxWidth().height(
+                            4.dp
+                        ).clip(RoundedCornerShape(50)),
                         color = primaryColor,
                         trackColor = TextInk.copy(alpha = 0.14f)
                     )
-                    Text("${fmtBytes(cacheBytes)} / ${fmtMaxMb(maxSongCacheMb)}", fontSize = 12.sp, color = TextInk.copy(alpha = 0.7f))
+                    Text(
+                        "${fmtBytes(cacheBytes)} / ${fmtMaxMb(maxSongCacheMb)}",
+                        fontSize = 12.sp,
+                        color = TextInk.copy(alpha = 0.7f)
+                    )
                 }
                 HorizontalDivider(color = TextInk.copy(alpha = 0.06f))
                 Row(
@@ -1506,9 +2635,24 @@ internal fun StorageOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.CleaningServices, contentDescription = null, tint = TextInk, modifier = Modifier.size(22.dp))
-                    Text(S.clearSongCache, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextInk, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextInk.copy(alpha = 0.5f))
+                    Icon(
+                        Icons.Default.CleaningServices,
+                        contentDescription = null,
+                        tint = TextInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        S.clearSongCache,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = TextInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = TextInk.copy(alpha = 0.5f)
+                    )
                 }
             }
         }
@@ -1526,31 +2670,192 @@ internal fun GitHubLogoIcon(tint: Color, modifier: Modifier = Modifier) {
         val oy = (h - 24f * s) / 2f
         val p = androidx.compose.ui.graphics.Path().apply {
             moveTo(ox + 12f * s, oy + 2f * s)
-            cubicTo(ox + 6.48f * s, oy + 2f * s, ox + 2f * s, oy + 6.59f * s, ox + 2f * s, oy + 12.25f * s)
-            cubicTo(ox + 2f * s, oy + 16.78f * s, ox + 4.87f * s, oy + 20.62f * s, ox + 8.84f * s, oy + 21.97f * s)
-            cubicTo(ox + 9.34f * s, oy + 22.07f * s, ox + 9.52f * s, oy + 21.75f * s, ox + 9.52f * s, oy + 21.48f * s)
+            cubicTo(
+                ox + 6.48f * s,
+                oy + 2f * s,
+                ox + 2f * s,
+                oy + 6.59f * s,
+                ox + 2f * s,
+                oy + 12.25f * s
+            )
+            cubicTo(
+                ox + 2f * s,
+                oy + 16.78f * s,
+                ox + 4.87f * s,
+                oy + 20.62f * s,
+                ox + 8.84f * s,
+                oy + 21.97f * s
+            )
+            cubicTo(
+                ox + 9.34f * s,
+                oy + 22.07f * s,
+                ox + 9.52f * s,
+                oy + 21.75f * s,
+                ox + 9.52f * s,
+                oy + 21.48f * s
+            )
             lineTo(ox + 9.52f * s, oy + 19.78f * s)
-            cubicTo(ox + 6.73f * s, oy + 20.4f * s, ox + 6.14f * s, oy + 18.4f * s, ox + 6.14f * s, oy + 18.4f * s)
-            cubicTo(ox + 5.68f * s, oy + 17.22f * s, ox + 5.03f * s, oy + 16.91f * s, ox + 5.03f * s, oy + 16.91f * s)
-            cubicTo(ox + 4.12f * s, oy + 16.27f * s, ox + 5.1f * s, oy + 16.28f * s, ox + 5.1f * s, oy + 16.28f * s)
-            cubicTo(ox + 6.1f * s, oy + 16.36f * s, ox + 6.63f * s, oy + 17.34f * s, ox + 6.63f * s, oy + 17.34f * s)
-            cubicTo(ox + 7.52f * s, oy + 18.9f * s, ox + 8.97f * s, oy + 18.45f * s, ox + 9.54f * s, oy + 18.19f * s)
-            cubicTo(ox + 9.63f * s, oy + 17.53f * s, ox + 9.89f * s, oy + 17.08f * s, ox + 10.18f * s, oy + 16.82f * s)
-            cubicTo(ox + 7.95f * s, oy + 16.56f * s, ox + 5.62f * s, oy + 15.68f * s, ox + 5.62f * s, oy + 11.75f * s)
-            cubicTo(ox + 5.62f * s, oy + 10.63f * s, ox + 6.01f * s, oy + 9.71f * s, ox + 6.65f * s, oy + 9f * s)
-            cubicTo(ox + 6.55f * s, oy + 8.74f * s, ox + 6.2f * s, oy + 7.69f * s, ox + 6.75f * s, oy + 6.28f * s)
-            cubicTo(ox + 6.75f * s, oy + 6.28f * s, ox + 7.59f * s, oy + 6f * s, ox + 9.5f * s, oy + 7.33f * s)
-            cubicTo(ox + 10.3f * s, oy + 7.1f * s, ox + 11.15f * s, oy + 6.99f * s, ox + 12f * s, oy + 6.98f * s)
-            cubicTo(ox + 12.85f * s, oy + 6.99f * s, ox + 13.7f * s, oy + 7.1f * s, ox + 14.5f * s, oy + 7.33f * s)
-            cubicTo(ox + 16.41f * s, oy + 6f * s, ox + 17.25f * s, oy + 6.28f * s, ox + 17.25f * s, oy + 6.28f * s)
-            cubicTo(ox + 17.8f * s, oy + 7.69f * s, ox + 17.45f * s, oy + 8.74f * s, ox + 17.35f * s, oy + 9f * s)
-            cubicTo(ox + 17.99f * s, oy + 9.71f * s, ox + 18.38f * s, oy + 10.63f * s, ox + 18.38f * s, oy + 11.75f * s)
-            cubicTo(ox + 18.38f * s, oy + 15.69f * s, ox + 16.04f * s, oy + 16.56f * s, ox + 13.81f * s, oy + 16.81f * s)
-            cubicTo(ox + 14.17f * s, oy + 17.13f * s, ox + 14.49f * s, oy + 17.75f * s, ox + 14.49f * s, oy + 18.71f * s)
+            cubicTo(
+                ox + 6.73f * s,
+                oy + 20.4f * s,
+                ox + 6.14f * s,
+                oy + 18.4f * s,
+                ox + 6.14f * s,
+                oy + 18.4f * s
+            )
+            cubicTo(
+                ox + 5.68f * s,
+                oy + 17.22f * s,
+                ox + 5.03f * s,
+                oy + 16.91f * s,
+                ox + 5.03f * s,
+                oy + 16.91f * s
+            )
+            cubicTo(
+                ox + 4.12f * s,
+                oy + 16.27f * s,
+                ox + 5.1f * s,
+                oy + 16.28f * s,
+                ox + 5.1f * s,
+                oy + 16.28f * s
+            )
+            cubicTo(
+                ox + 6.1f * s,
+                oy + 16.36f * s,
+                ox + 6.63f * s,
+                oy + 17.34f * s,
+                ox + 6.63f * s,
+                oy + 17.34f * s
+            )
+            cubicTo(
+                ox + 7.52f * s,
+                oy + 18.9f * s,
+                ox + 8.97f * s,
+                oy + 18.45f * s,
+                ox + 9.54f * s,
+                oy + 18.19f * s
+            )
+            cubicTo(
+                ox + 9.63f * s,
+                oy + 17.53f * s,
+                ox + 9.89f * s,
+                oy + 17.08f * s,
+                ox + 10.18f * s,
+                oy + 16.82f * s
+            )
+            cubicTo(
+                ox + 7.95f * s,
+                oy + 16.56f * s,
+                ox + 5.62f * s,
+                oy + 15.68f * s,
+                ox + 5.62f * s,
+                oy + 11.75f * s
+            )
+            cubicTo(
+                ox + 5.62f * s,
+                oy + 10.63f * s,
+                ox + 6.01f * s,
+                oy + 9.71f * s,
+                ox + 6.65f * s,
+                oy + 9f * s
+            )
+            cubicTo(
+                ox + 6.55f * s,
+                oy + 8.74f * s,
+                ox + 6.2f * s,
+                oy + 7.69f * s,
+                ox + 6.75f * s,
+                oy + 6.28f * s
+            )
+            cubicTo(
+                ox + 6.75f * s,
+                oy + 6.28f * s,
+                ox + 7.59f * s,
+                oy + 6f * s,
+                ox + 9.5f * s,
+                oy + 7.33f * s
+            )
+            cubicTo(
+                ox + 10.3f * s,
+                oy + 7.1f * s,
+                ox + 11.15f * s,
+                oy + 6.99f * s,
+                ox + 12f * s,
+                oy + 6.98f * s
+            )
+            cubicTo(
+                ox + 12.85f * s,
+                oy + 6.99f * s,
+                ox + 13.7f * s,
+                oy + 7.1f * s,
+                ox + 14.5f * s,
+                oy + 7.33f * s
+            )
+            cubicTo(
+                ox + 16.41f * s,
+                oy + 6f * s,
+                ox + 17.25f * s,
+                oy + 6.28f * s,
+                ox + 17.25f * s,
+                oy + 6.28f * s
+            )
+            cubicTo(
+                ox + 17.8f * s,
+                oy + 7.69f * s,
+                ox + 17.45f * s,
+                oy + 8.74f * s,
+                ox + 17.35f * s,
+                oy + 9f * s
+            )
+            cubicTo(
+                ox + 17.99f * s,
+                oy + 9.71f * s,
+                ox + 18.38f * s,
+                oy + 10.63f * s,
+                ox + 18.38f * s,
+                oy + 11.75f * s
+            )
+            cubicTo(
+                ox + 18.38f * s,
+                oy + 15.69f * s,
+                ox + 16.04f * s,
+                oy + 16.56f * s,
+                ox + 13.81f * s,
+                oy + 16.81f * s
+            )
+            cubicTo(
+                ox + 14.17f * s,
+                oy + 17.13f * s,
+                ox + 14.49f * s,
+                oy + 17.75f * s,
+                ox + 14.49f * s,
+                oy + 18.71f * s
+            )
             lineTo(ox + 14.49f * s, oy + 21.48f * s)
-            cubicTo(ox + 14.49f * s, oy + 21.75f * s, ox + 14.67f * s, oy + 22.08f * s, ox + 15.17f * s, oy + 21.97f * s)
-            cubicTo(ox + 19.14f * s, oy + 20.62f * s, ox + 22f * s, oy + 16.78f * s, ox + 22f * s, oy + 12.25f * s)
-            cubicTo(ox + 22f * s, oy + 6.59f * s, ox + 17.52f * s, oy + 2f * s, ox + 12f * s, oy + 2f * s)
+            cubicTo(
+                ox + 14.49f * s,
+                oy + 21.75f * s,
+                ox + 14.67f * s,
+                oy + 22.08f * s,
+                ox + 15.17f * s,
+                oy + 21.97f * s
+            )
+            cubicTo(
+                ox + 19.14f * s,
+                oy + 20.62f * s,
+                ox + 22f * s,
+                oy + 16.78f * s,
+                ox + 22f * s,
+                oy + 12.25f * s
+            )
+            cubicTo(
+                ox + 22f * s,
+                oy + 6.59f * s,
+                ox + 17.52f * s,
+                oy + 2f * s,
+                ox + 12f * s,
+                oy + 2f * s
+            )
             close()
         }
         drawPath(path = p, color = tint)
@@ -1564,9 +2869,13 @@ internal fun SettingsGroupHeader(
     subtitle: String,
     expanded: Boolean,
     primaryColor: Color,
-    onClick: () -> Unit,
+    onClick: () -> Unit
 ) {
-    val rot by animateFloatAsState(if (expanded) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "grpRot")
+    val rot by animateFloatAsState(
+        if (expanded) 180f else 0f,
+        spring(stiffness = Spring.StiffnessMediumLow),
+        label = "grpRot"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1577,14 +2886,22 @@ internal fun SettingsGroupHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+            modifier = Modifier.size(
+                40.dp
+            ).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextInk)
-            Text(subtitle, fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                subtitle,
+                fontSize = 12.sp,
+                color = TextInk.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Icon(
             Icons.Default.ExpandMore,
@@ -1599,7 +2916,7 @@ internal fun SettingsGroupHeader(
 internal fun PlaylistMenuRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    onClick: () -> Unit,
+    onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1619,7 +2936,7 @@ internal fun SettingsFlatRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     primaryColor: Color,
-    onClick: () -> Unit,
+    onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1631,8 +2948,20 @@ internal fun SettingsFlatRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(icon, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextInk.copy(alpha = 0.55f))
+        Text(
+            title,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            color = TextInk,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Icon(
+            Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = TextInk.copy(alpha = 0.55f)
+        )
     }
 }
 
@@ -1654,8 +2983,16 @@ internal fun DiscordGlyphIcon(tint: Color, modifier: Modifier = Modifier) {
             close()
         }
         drawPath(path, color = tint)
-        drawCircle(color = BgDark, radius = w * 0.085f, center = androidx.compose.ui.geometry.Offset(w * 0.37f, h * 0.50f))
-        drawCircle(color = BgDark, radius = w * 0.085f, center = androidx.compose.ui.geometry.Offset(w * 0.63f, h * 0.50f))
+        drawCircle(
+            color = BgDark,
+            radius = w * 0.085f,
+            center = androidx.compose.ui.geometry.Offset(w * 0.37f, h * 0.50f)
+        )
+        drawCircle(
+            color = BgDark,
+            radius = w * 0.085f,
+            center = androidx.compose.ui.geometry.Offset(w * 0.63f, h * 0.50f)
+        )
     }
 }
 
@@ -1674,7 +3011,7 @@ internal fun DiscordSettingsOverlay(
     onDisconnect: () -> Unit,
     onToggleShowButtons: (Boolean) -> Unit,
     onSelectTemplate: (String) -> Unit,
-    onClose: () -> Unit,
+    onClose: () -> Unit
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
@@ -1719,17 +3056,37 @@ internal fun DiscordSettingsOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Discord Rich Presence", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextInk)
-                    Surface(color = Color.White.copy(alpha = 0.12f), shape = RoundedCornerShape(50)) {
-                        Text("Soon", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextInk, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Discord Rich Presence",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = TextInk
+                    )
+                    Surface(
+                        color = Color.White.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            "Soon",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextInk,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
                     }
                 }
                 Switch(
                     checked = false,
                     enabled = false,
                     onCheckedChange = {},
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = primaryColor
+                    )
                 )
             }
         }
@@ -1741,10 +3098,18 @@ internal fun DiscordSettingsOverlay(
         )
 
         // Account status & direct browser/app launch (flat Material 3 section, no card border)
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(primaryColor.copy(alpha = 0.16f)),
+                    modifier = Modifier.size(
+                        40.dp
+                    ).clip(CircleShape).background(primaryColor.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     DiscordGlyphIcon(tint = TextInk, modifier = Modifier.size(20.dp))
@@ -1768,7 +3133,10 @@ internal fun DiscordSettingsOverlay(
                     FilledTonalButton(
                         onClick = openDiscordWeb,
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = primaryColor, contentColor = Color.White),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = primaryColor,
+                            contentColor = Color.White
+                        )
                     ) {
                         Text("Login Discord", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
@@ -1776,7 +3144,10 @@ internal fun DiscordSettingsOverlay(
                     FilledTonalButton(
                         onClick = onDisconnect,
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEF4444).copy(alpha = 0.16f), contentColor = Color(0xFFEF4444)),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFFEF4444).copy(alpha = 0.16f),
+                            contentColor = Color(0xFFEF4444)
+                        )
                     ) {
                         Text("Disconnect", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
@@ -1784,8 +3155,11 @@ internal fun DiscordSettingsOverlay(
                 OutlinedButton(
                     onClick = openDiscordApp,
                     shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, TextInk.copy(alpha = 0.22f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextInk),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        TextInk.copy(alpha = 0.22f)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextInk)
                 ) {
                     Text("Buka Discord App", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
@@ -1794,30 +3168,70 @@ internal fun DiscordSettingsOverlay(
         HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
 
         // Templates & Link Buttons (flat section)
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Activity Template", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextInk)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                "Activity Template",
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = TextInk
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("app" to "Swara", "artist" to "Artist", "song" to "Song").forEach { (id, label) ->
+                listOf(
+                    "app" to "Swara",
+                    "artist" to "Artist",
+                    "song" to "Song"
+                ).forEach { (id, label) ->
                     val sel = template == id
-                    val chipBg by androidx.compose.animation.animateColorAsState(if (sel) primaryColor else CardDark, tween(180), label = "tplBg")
+                    val chipBg by androidx.compose.animation.animateColorAsState(
+                        if (sel) primaryColor else CardDark,
+                        tween(180),
+                        label = "tplBg"
+                    )
                     Surface(
                         color = chipBg,
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelectTemplate(id) }
+                        modifier = Modifier.clip(
+                            RoundedCornerShape(50)
+                        ).clickable { onSelectTemplate(id) }
                     ) {
-                        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (sel) Color.White else TextInk, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (sel) Color.White else TextInk,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
                     }
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Link Button", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                    Text("Tampilkan tombol \"Listen on Swara\" di profil", fontSize = 12.sp, color = TextInk.copy(alpha = 0.62f))
+                    Text(
+                        "Link Button",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = TextInk
+                    )
+                    Text(
+                        "Tampilkan tombol \"Listen on Swara\" di profil",
+                        fontSize = 12.sp,
+                        color = TextInk.copy(alpha = 0.62f)
+                    )
                 }
                 Switch(
                     checked = showButtons,
                     onCheckedChange = onToggleShowButtons,
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = primaryColor
+                    )
                 )
             }
         }
@@ -1835,24 +3249,71 @@ internal fun DiscordSettingsOverlay(
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(previewHeader, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextInk.copy(alpha = 0.65f))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    previewHeader,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextInk.copy(alpha = 0.65f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     if (previewTrack.artworkUrl.isNotBlank()) {
-                        AsyncImage(model = previewTrack.artworkUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(10.dp)))
+                        AsyncImage(
+                            model = previewTrack.artworkUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(10.dp))
+                        )
                     } else {
-                        Box(modifier = Modifier.size(54.dp).clip(RoundedCornerShape(10.dp)).background(primaryColor.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.size(
+                                54.dp
+                            ).clip(
+                                RoundedCornerShape(10.dp)
+                            ).background(primaryColor.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(Icons.Default.MusicNote, contentDescription = null, tint = TextInk)
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(previewTrack.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(previewTrack.artist, fontSize = 12.sp, color = TextInk.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            previewTrack.title,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = TextInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            previewTrack.artist,
+                            fontSize = 12.sp,
+                            color = TextInk.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
                 if (showButtons) {
-                    Surface(color = BgDark, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text("Listen on Swara", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextInk, modifier = Modifier.padding(vertical = 8.dp).fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Surface(
+                        color = BgDark,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Listen on Swara",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextInk,
+                            modifier = Modifier.padding(vertical = 8.dp).fillMaxWidth(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                     }
                 }
             }

@@ -313,12 +313,15 @@
               h('p', { className: 'text-sm text-white/60' }, 'Built in pure Kotlin & Jetpack Compose for zero-bloat speed.'),
             ]),
             h('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' }, [
-              ['Native Media3 Engine', 'Smooth background playback, lock-screen controls, and Bluetooth support with zero WebView overhead.'],
-              ['Dynamic Island & Vinyl', 'Floating miniplayer pill with animated progress bar, clean square cover art, and tap-to-spin Vinyl mode.'],
-              ['Equalizer & Sound Styles', '5-band native equalizer, Bass Boost, Room Reverb, Speed/Pitch, Nightcore, Lo-fi, and 8D profiles.'],
-              ['Offline & Local Audio', 'Download songs for offline listening, manage song cache size, or import local FLAC, MP3, and WAV files.'],
-              ['Synced Lyrics & Stats', 'Time-synced lyrics, listening streaks, top charts by region, and shareable Story Recap cards.'],
-              ['Open Source & Ad-Free', '100% free under GPL-3.0, zero ads, zero trackers, and HTTPS-only network security.'],
+              ['Native Media3 & Android Auto', 'Background playback, lock-screen controls, smartwatch/Bluetooth AVRCP, and Android Auto MediaLibraryService.'],
+              ['Audio & Video Mode', 'Switch seamlessly between high-bitrate audio and Music Video mode (360p–1080p) with SponsorBlock auto-skip.'],
+              ['Pro Audio Engine', '5-band Equalizer, Bass Boost, Reverb, Speed/Pitch, Crossfade (0–10s), Skip Silence, and Loudness Normalization.'],
+              ['8 Custom Home Widgets', 'Glass, Clear, Dark, and Light widgets (4×1, 4×2, 2×2, 2×4, 1×1, Playlists, Turntable, Identify) with live editor.'],
+              ['Synced Lyrics & Translate', 'Time-synced lyrics with Romaji/Hangul romanization and automatic translation into your app language.'],
+              ['Multi-Platform Import & Backup', 'Import playlists from YouTube Music, Spotify, Deezer, Apple Music, or .m3u/.csv files, plus SQLite & JSON backup/restore.'],
+              ['Listen Together & ListenBrainz', '6-digit synchronized listening rooms with friends plus automatic ListenBrainz scrobbling.'],
+              ['Offline, Smart Mixes & Filters', 'Offline downloads with custom folder (SAF), Smart Auto-Playlists, Resume Position, and SFW/AI content filters.'],
+              ['Open Source & Ad-Free', '100% free under GPL-3.0, zero ads, zero trackers, in-app APK auto-updater, and swara:// deep links.'],
             ].map(([title, desc]) =>
               h('div', { key: title, className: 'p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5' }, [
                 h('h3', { className: 'font-bold text-sm sm:text-base text-white' }, title),
@@ -332,7 +335,7 @@
             h('div', { className: 'space-y-3' }, [
               ['How do I install Swara on Android?', 'Tap Download APK above, open the downloaded .apk file on Android 8.0+, allow "Install from this source" if prompted, and if Play Protect shows a scan/unknown-app notice, tap "More details → Install anyway".'],
               ['Is Swara safe to install?', 'Yes. Swara is 100% open source (GPL-3.0) with no ads, no trackers, and HTTPS-only network rules. You can inspect all source code on GitHub.'],
-              ['How do I import Spotify or YouTube Music playlists?', 'Open Library → Import, paste any public Spotify or YouTube Music playlist link, and Swara will convert it automatically.'],
+              ['How do I import playlists from other platforms?', 'Open Library → Import, paste a public YouTube Music, Spotify, Deezer, or Apple Music playlist link, or pick a local .m3u / .csv file.'],
               ['How do I update to the latest version?', 'Swara checks for new GitHub releases automatically on startup, or you can tap Settings → About Swara → Check for updates.'],
             ].map(([q, a], idx) => {
               const isOpen = openFaq === idx;

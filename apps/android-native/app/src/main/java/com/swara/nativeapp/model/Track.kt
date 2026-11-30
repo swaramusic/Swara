@@ -6,50 +6,51 @@ data class Track(
     val artist: String,
     val artworkUrl: String,
     val durationMs: Long = 0L,
-    val browseId: String = "",
+    val browseId: String = ""
 )
 
 data class Shelf(
     val title: String,
     val tracks: List<Track>,
-    val isList: Boolean,
+    val isList: Boolean
 )
 
 data class UserPlaylist(
     val id: String,
     val name: String,
     val tracks: List<Track>,
-    val artworkUri: String = "",
+    val artworkUri: String = ""
 )
 
 data class LyricLine(
     val startMs: Long,
     val text: String,
+    val translated: String? = null
 )
 
 data class LyricsData(
     val synced: Boolean,
-    val lines: List<LyricLine>,
+    val lines: List<LyricLine>
 )
 
 data class EqPreset(
     val id: String,
     val name: String,
-    val bandsDb: List<Float>,
+    val bandsDb: List<Float>
 )
 
 data class ThemeAccent(
     val id: String,
     val name: String,
     val primaryHex: Long,
-    val glowBgHex: Long,
+    val glowBgHex: Long
 )
 
 val BUILTIN_ACCENTS = listOf(
     ThemeAccent("cobalt", "Electric Cobalt", 0xFF2563EBL, 0xFF101C36L),
     ThemeAccent("sakura", "Sakura Neon", 0xFFFF3B6BL, 0xFF2B1324L),
     ThemeAccent("matcha", "Matcha Mint", 0xFF10B981L, 0xFF0E2620L),
-    ThemeAccent("tangerine", "Sunset Amber", 0xFFF97316L, 0xFF2B180EL),
+    ThemeAccent("tangerine", "Sunset Amber", 0xFFF97316L, 0xFF2B180EL)
 )
 
 val ENGLISH_COUNTRY_NAMES = mapOf(
@@ -84,7 +85,7 @@ val ENGLISH_COUNTRY_NAMES = mapOf(
     "NG" to "Nigeria",
     "KE" to "Kenya",
     "EG" to "Egypt",
-    "MA" to "Morocco",
+    "MA" to "Morocco"
 )
 
 val BUILTIN_EQ_PRESETS = listOf(
@@ -95,7 +96,7 @@ val BUILTIN_EQ_PRESETS = listOf(
     EqPreset("rock", "Rock", listOf(5f, 2f, -1f, 3f, 5f)),
     EqPreset("acoustic", "Acoustic", listOf(3f, 2f, 1f, 3f, 2f)),
     EqPreset("electronic", "Electronic", listOf(5f, 3f, 0f, 2f, 5f)),
-    EqPreset("latenight", "Late Night", listOf(3f, 1f, 2f, -1f, -2f)),
+    EqPreset("latenight", "Late Night", listOf(3f, 1f, 2f, -1f, -2f))
 )
 
 val SUPPORTED_COUNTRIES = listOf(
@@ -130,7 +131,7 @@ val SUPPORTED_COUNTRIES = listOf(
     "NG" to "Nigeria",
     "KE" to "Kenya",
     "EG" to "Mesir",
-    "MA" to "Maroko",
+    "MA" to "Maroko"
 )
 
 val SUPPORTED_LANGUAGES = listOf(
@@ -148,5 +149,5 @@ val SUPPORTED_LANGUAGES = listOf(
     "hi" to "हिन्दी",
     "th" to "ไทย",
     "vi" to "Tiếng Việt",
-    "tr" to "Türkçe",
+    "tr" to "Türkçe"
 )

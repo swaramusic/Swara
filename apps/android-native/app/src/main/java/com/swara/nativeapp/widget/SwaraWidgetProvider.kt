@@ -16,7 +16,11 @@ import com.swara.nativeapp.playback.SwaraPlaybackService
 
 open class SwaraWidgetProvider : AppWidgetProvider() {
 
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
         refreshWithSettings(context)
     }
 
@@ -40,12 +44,19 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
         const val ACTION_REPEAT = "com.swara.nativeapp.widget.REPEAT"
 
         @Volatile private var lastTitle: String = "Swara Music"
+
         @Volatile private var lastArtist: String = "Tap for widget settings"
+
         @Volatile private var lastIsPlaying: Boolean = false
+
         @Volatile private var lastArtBitmap: Bitmap? = null
+
         @Volatile private var lastShuffle: Boolean = false
+
         @Volatile private var lastRepeat: Int = 0
+
         @Volatile private var lastPosMs: Long = 0L
+
         @Volatile private var lastDurMs: Long = 0L
 
         fun refreshWithSettings(context: Context) {
@@ -58,7 +69,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                 lastShuffle,
                 lastRepeat,
                 lastPosMs,
-                lastDurMs,
+                lastDurMs
             )
         }
 
@@ -71,7 +82,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             shuffleEnabled: Boolean = lastShuffle,
             repeatMode: Int = lastRepeat,
             posMs: Long = lastPosMs,
-            durMs: Long = lastDurMs,
+            durMs: Long = lastDurMs
         ) {
             lastTitle = title.ifBlank { "Swara Music" }
             lastArtist = artist.ifBlank { "Swara" }
@@ -92,7 +103,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                 Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 },
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val openSettingsIntent = PendingIntent.getActivity(
                 context,
@@ -100,7 +111,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                 Intent(context, SwaraWidgetConfigActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 },
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
             data class Spec(
@@ -111,24 +122,91 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                 val hasText: Boolean,
                 val hasPrevNext: Boolean,
                 val hasShuffleRepeat: Boolean,
-                val hasProgress: Boolean,
+                val hasProgress: Boolean
             )
 
             val specs = listOf(
-                Spec(SwaraWidgetProvider::class.java, R.layout.swara_widget, 520, 150, true, true, false, true),
-                Spec(SwaraLargeWidgetProvider::class.java, R.layout.swara_widget_large, 520, 280, true, true, true, true),
-                Spec(SwaraSquareWidgetProvider::class.java, R.layout.swara_widget_square, 280, 280, true, true, false, true),
-                Spec(SwaraTallWidgetProvider::class.java, R.layout.swara_widget_tall, 280, 520, true, true, false, true),
-                Spec(SwaraOneByOneWidgetProvider::class.java, R.layout.swara_widget_1x1, 160, 160, false, false, false, false),
+                Spec(
+                    SwaraWidgetProvider::class.java,
+                    R.layout.swara_widget,
+                    520,
+                    150,
+                    true,
+                    true,
+                    false,
+                    true
+                ),
+                Spec(
+                    SwaraLargeWidgetProvider::class.java,
+                    R.layout.swara_widget_large,
+                    520,
+                    280,
+                    true,
+                    true,
+                    true,
+                    true
+                ),
+                Spec(
+                    SwaraSquareWidgetProvider::class.java,
+                    R.layout.swara_widget_square,
+                    280,
+                    280,
+                    true,
+                    true,
+                    false,
+                    true
+                ),
+                Spec(
+                    SwaraTallWidgetProvider::class.java,
+                    R.layout.swara_widget_tall,
+                    280,
+                    520,
+                    true,
+                    true,
+                    false,
+                    true
+                ),
+                Spec(
+                    SwaraOneByOneWidgetProvider::class.java,
+                    R.layout.swara_widget_1x1,
+                    160,
+                    160,
+                    false,
+                    false,
+                    false,
+                    false
+                )
             )
 
             for (sp in specs) {
                 val ids = mgr.getAppWidgetIds(ComponentName(context, sp.cls))
                 if (ids.isEmpty()) continue
-                val bgBmp = SwaraWidgetPrefs.renderWidgetBackground(sp.bgW, sp.bgH, settings, lastArtBitmap)
-                val shapedCover = lastArtBitmap?.let { SwaraWidgetPrefs.shapeCoverBitmap(it, settings.coverShape) }
-                val textColor = if (settings.style == WidgetStyle.LIGHT) Color.parseColor("#111827") else Color.WHITE
-                val subTextColor = if (settings.style == WidgetStyle.LIGHT) Color.parseColor("#6B7280") else Color.parseColor("#BBFFFFFF")
+                val bgBmp = SwaraWidgetPrefs.renderWidgetBackground(
+                    sp.bgW,
+                    sp.bgH,
+                    settings,
+                    lastArtBitmap
+                )
+                val shapedCover = lastArtBitmap?.let {
+                    SwaraWidgetPrefs.shapeCoverBitmap(
+                        it,
+                        settings.coverShape
+                    )
+                }
+                val textColor = if (settings.style == WidgetStyle.LIGHT) {
+                    Color.parseColor(
+                        "#111827"
+                    )
+                } else {
+                    Color.WHITE
+                }
+                val subTextColor = if (settings.style == WidgetStyle.LIGHT) {
+                    Color.parseColor(
+                        "#6B7280"
+                    )
+                } else {
+                    Color.parseColor("#BBFFFFFF")
+                }
 
                 val views = RemoteViews(context.packageName, sp.layoutRes).apply {
                     setImageViewBitmap(R.id.widget_bg, bgBmp)
@@ -151,44 +229,94 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                         setTextViewText(R.id.widget_artist, lastArtist)
                         setTextColor(R.id.widget_title, textColor)
                         setTextColor(R.id.widget_artist, subTextColor)
-                        setTextViewTextSize(R.id.widget_title, android.util.TypedValue.COMPLEX_UNIT_SP, settings.textSize.titleSp)
-                        setTextViewTextSize(R.id.widget_artist, android.util.TypedValue.COMPLEX_UNIT_SP, settings.textSize.artistSp)
+                        setTextViewTextSize(
+                            R.id.widget_title,
+                            android.util.TypedValue.COMPLEX_UNIT_SP,
+                            settings.textSize.titleSp
+                        )
+                        setTextViewTextSize(
+                            R.id.widget_artist,
+                            android.util.TypedValue.COMPLEX_UNIT_SP,
+                            settings.textSize.artistSp
+                        )
                         setOnClickPendingIntent(R.id.widget_text_col, openSettingsIntent)
                     }
 
                     setImageViewResource(
                         R.id.widget_play_pause,
-                        if (lastIsPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
+                        if (lastIsPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
                     )
                     if (settings.playStyle == WidgetPlayStyle.PLAIN) {
-                        setInt(R.id.widget_play_pause, "setBackgroundResource", android.R.color.transparent)
+                        setInt(
+                            R.id.widget_play_pause,
+                            "setBackgroundResource",
+                            android.R.color.transparent
+                        )
                     } else {
-                        setInt(R.id.widget_play_pause, "setBackgroundResource", R.drawable.swara_widget_play_bg)
+                        setInt(
+                            R.id.widget_play_pause,
+                            "setBackgroundResource",
+                            R.drawable.swara_widget_play_bg
+                        )
                     }
-                    setOnClickPendingIntent(R.id.widget_play_pause, actionPendingIntent(context, ACTION_PLAY_PAUSE, 12))
+                    setOnClickPendingIntent(
+                        R.id.widget_play_pause,
+                        actionPendingIntent(context, ACTION_PLAY_PAUSE, 12)
+                    )
 
                     if (sp.hasPrevNext) {
                         val vis = if (settings.showPrevNext) View.VISIBLE else View.GONE
                         setViewVisibility(R.id.widget_prev, vis)
                         setViewVisibility(R.id.widget_next, vis)
-                        setOnClickPendingIntent(R.id.widget_prev, actionPendingIntent(context, ACTION_PREV, 11))
-                        setOnClickPendingIntent(R.id.widget_next, actionPendingIntent(context, ACTION_NEXT, 13))
+                        setOnClickPendingIntent(
+                            R.id.widget_prev,
+                            actionPendingIntent(context, ACTION_PREV, 11)
+                        )
+                        setOnClickPendingIntent(
+                            R.id.widget_next,
+                            actionPendingIntent(context, ACTION_NEXT, 13)
+                        )
                     }
 
                     if (sp.hasShuffleRepeat) {
-                        setOnClickPendingIntent(R.id.widget_shuffle, actionPendingIntent(context, ACTION_SHUFFLE, 14))
-                        setOnClickPendingIntent(R.id.widget_repeat, actionPendingIntent(context, ACTION_REPEAT, 15))
+                        setOnClickPendingIntent(
+                            R.id.widget_shuffle,
+                            actionPendingIntent(context, ACTION_SHUFFLE, 14)
+                        )
+                        setOnClickPendingIntent(
+                            R.id.widget_repeat,
+                            actionPendingIntent(context, ACTION_REPEAT, 15)
+                        )
                         setInt(R.id.widget_shuffle, "setAlpha", if (lastShuffle) 255 else 130)
                         setInt(R.id.widget_repeat, "setAlpha", if (lastRepeat != 0) 255 else 130)
                     }
 
                     if (sp.hasProgress) {
                         val showRow = settings.showProgress || settings.showTime
-                        setViewVisibility(R.id.widget_progress_row, if (showRow) View.VISIBLE else View.GONE)
-                        setViewVisibility(R.id.widget_progress, if (settings.showProgress) View.VISIBLE else View.INVISIBLE)
-                        setViewVisibility(R.id.widget_time_pos, if (settings.showTime) View.VISIBLE else View.GONE)
-                        setViewVisibility(R.id.widget_time_dur, if (settings.showTime) View.VISIBLE else View.GONE)
-                        val pct = if (lastDurMs > 0L) ((lastPosMs * 100L) / lastDurMs).toInt().coerceIn(0, 100) else 0
+                        setViewVisibility(
+                            R.id.widget_progress_row,
+                            if (showRow) View.VISIBLE else View.GONE
+                        )
+                        setViewVisibility(
+                            R.id.widget_progress,
+                            if (settings.showProgress) View.VISIBLE else View.INVISIBLE
+                        )
+                        setViewVisibility(
+                            R.id.widget_time_pos,
+                            if (settings.showTime) View.VISIBLE else View.GONE
+                        )
+                        setViewVisibility(
+                            R.id.widget_time_dur,
+                            if (settings.showTime) View.VISIBLE else View.GONE
+                        )
+                        val pct = if (lastDurMs > 0L) {
+                            ((lastPosMs * 100L) / lastDurMs).toInt().coerceIn(
+                                0,
+                                100
+                            )
+                        } else {
+                            0
+                        }
                         setProgressBar(R.id.widget_progress, 100, pct, false)
                         setTextViewText(R.id.widget_time_pos, fmtTime(lastPosMs))
                         setTextViewText(R.id.widget_time_dur, fmtTime(lastDurMs))
@@ -207,13 +335,27 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
         private fun updatePlaylistsWidget(
             context: Context,
             mgr: AppWidgetManager,
-            settings: SwaraWidgetSettings,
+            settings: SwaraWidgetSettings
         ) {
-            val ids = mgr.getAppWidgetIds(ComponentName(context, SwaraPlaylistsWidgetProvider::class.java))
+            val ids = mgr.getAppWidgetIds(
+                ComponentName(context, SwaraPlaylistsWidgetProvider::class.java)
+            )
             if (ids.isEmpty()) return
             val bgBmp = SwaraWidgetPrefs.renderWidgetBackground(280, 280, settings, lastArtBitmap)
-            val textColor = if (settings.style == WidgetStyle.LIGHT) Color.parseColor("#111827") else Color.WHITE
-            val subColor = if (settings.style == WidgetStyle.LIGHT) Color.parseColor("#6B7280") else Color.parseColor("#BBFFFFFF")
+            val textColor = if (settings.style == WidgetStyle.LIGHT) {
+                Color.parseColor(
+                    "#111827"
+                )
+            } else {
+                Color.WHITE
+            }
+            val subColor = if (settings.style == WidgetStyle.LIGHT) {
+                Color.parseColor(
+                    "#6B7280"
+                )
+            } else {
+                Color.parseColor("#BBFFFFFF")
+            }
 
             val playlists = runCatching {
                 val raw = context.getSharedPreferences("swara_native_prefs", Context.MODE_PRIVATE)
@@ -234,7 +376,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                     putExtra("swara_widget_route", "library")
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 },
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
             val views = RemoteViews(context.packageName, R.layout.swara_widget_playlists).apply {
@@ -244,7 +386,10 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                 setTextColor(R.id.widget_pl_2, subColor)
                 setTextColor(R.id.widget_pl_3, subColor)
                 setTextViewText(R.id.widget_pl_1, playlists.getOrElse(0) { "• Liked Songs" })
-                setTextViewText(R.id.widget_pl_2, playlists.getOrElse(1) { "• Tap to open Library" })
+                setTextViewText(
+                    R.id.widget_pl_2,
+                    playlists.getOrElse(1) { "• Tap to open Library" }
+                )
                 setTextViewText(R.id.widget_pl_3, playlists.getOrElse(2) { "" })
                 setOnClickPendingIntent(R.id.widget_root, openLibIntent)
             }
@@ -255,20 +400,31 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             context: Context,
             mgr: AppWidgetManager,
             settings: SwaraWidgetSettings,
-            openSettingsIntent: PendingIntent,
+            openSettingsIntent: PendingIntent
         ) {
-            val ids = mgr.getAppWidgetIds(ComponentName(context, SwaraTurntableWidgetProvider::class.java))
+            val ids = mgr.getAppWidgetIds(
+                ComponentName(context, SwaraTurntableWidgetProvider::class.java)
+            )
             if (ids.isEmpty()) return
             val bgBmp = SwaraWidgetPrefs.renderWidgetBackground(280, 280, settings, lastArtBitmap)
             val discBmp = SwaraWidgetPrefs.renderTurntableBitmap(lastArtBitmap)
-            val textColor = if (settings.style == WidgetStyle.LIGHT) Color.parseColor("#111827") else Color.WHITE
+            val textColor = if (settings.style == WidgetStyle.LIGHT) {
+                Color.parseColor(
+                    "#111827"
+                )
+            } else {
+                Color.WHITE
+            }
             val views = RemoteViews(context.packageName, R.layout.swara_widget_turntable).apply {
                 setImageViewBitmap(R.id.widget_bg, bgBmp)
                 setImageViewBitmap(R.id.widget_turntable_disc, discBmp)
                 setTextViewText(R.id.widget_title, lastTitle)
                 setTextColor(R.id.widget_title, textColor)
                 setOnClickPendingIntent(R.id.widget_root, openSettingsIntent)
-                setOnClickPendingIntent(R.id.widget_turntable_disc, actionPendingIntent(context, ACTION_PLAY_PAUSE, 22))
+                setOnClickPendingIntent(
+                    R.id.widget_turntable_disc,
+                    actionPendingIntent(context, ACTION_PLAY_PAUSE, 22)
+                )
             }
             mgr.updateAppWidget(ids, views)
         }
@@ -277,12 +433,20 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             context: Context,
             mgr: AppWidgetManager,
             settings: SwaraWidgetSettings,
-            fallbackAppIntent: PendingIntent,
+            fallbackAppIntent: PendingIntent
         ) {
-            val ids = mgr.getAppWidgetIds(ComponentName(context, SwaraIdentifyWidgetProvider::class.java))
+            val ids = mgr.getAppWidgetIds(
+                ComponentName(context, SwaraIdentifyWidgetProvider::class.java)
+            )
             if (ids.isEmpty()) return
             val bgBmp = SwaraWidgetPrefs.renderWidgetBackground(520, 120, settings, lastArtBitmap)
-            val textColor = if (settings.style == WidgetStyle.LIGHT) Color.parseColor("#111827") else Color.WHITE
+            val textColor = if (settings.style == WidgetStyle.LIGHT) {
+                Color.parseColor(
+                    "#111827"
+                )
+            } else {
+                Color.WHITE
+            }
             val openExploreIntent = PendingIntent.getActivity(
                 context,
                 23,
@@ -290,13 +454,16 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                     putExtra("swara_widget_route", "explore")
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 },
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val views = RemoteViews(context.packageName, R.layout.swara_widget_identify).apply {
                 setImageViewBitmap(R.id.widget_bg, bgBmp)
                 setTextColor(R.id.widget_identify_label, textColor)
                 setOnClickPendingIntent(R.id.widget_root, openExploreIntent ?: fallbackAppIntent)
-                setOnClickPendingIntent(R.id.widget_identify_bar, openExploreIntent ?: fallbackAppIntent)
+                setOnClickPendingIntent(
+                    R.id.widget_identify_bar,
+                    openExploreIntent ?: fallbackAppIntent
+                )
             }
             mgr.updateAppWidget(ids, views)
         }
@@ -306,13 +473,20 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
         }
 
-        private fun actionPendingIntent(context: Context, action: String, reqCode: Int): PendingIntent {
-            val intent = Intent(context, SwaraWidgetProvider::class.java).apply { this.action = action }
+        private fun actionPendingIntent(
+            context: Context,
+            action: String,
+            reqCode: Int
+        ): PendingIntent {
+            val intent = Intent(
+                context,
+                SwaraWidgetProvider::class.java
+            ).apply { this.action = action }
             return PendingIntent.getBroadcast(
                 context,
                 reqCode,
                 intent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
         }
     }
