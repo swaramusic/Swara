@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -815,7 +817,7 @@ internal fun FullscreenPlayerOverlay(
                                 )
                             }, modifier = Modifier.size(28.dp)) {
                                 Icon(
-                                    Icons.Default.FormatListBulleted,
+                                    Icons.AutoMirrored.Filled.FormatListBulleted,
                                     contentDescription = "Queue",
                                     tint = if (activeTab == PlayerTab.QUEUE) {
                                         primaryColor
@@ -978,10 +980,15 @@ internal fun EqualizerSheetContent(
     bandsDb: List<Float>,
     primaryColor: Color,
     onSelectPreset: (String) -> Unit,
-    onChangeBand: (Int, Float) -> Unit
+    onChangeBand: (Int, Float) -> Unit,
+    customPresets: List<EqPreset> = emptyList(),
+    onSaveCustomPreset: (String) -> Unit = {},
+    onDeleteCustomPreset: (String) -> Unit = {}
 ) {
     val freqLabels = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
     val eqActive = SwaraPlaybackService.isEqualizerAttached()
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var presetNameDraft by remember { mutableStateOf("") }
     Column(
         modifier = Modifier.fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -992,11 +999,16 @@ internal fun EqualizerSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Equalizer Native Android", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text(
-                if (eqActive) "AudioFX Aktif" else "Siap (Putar lagu)",
-                fontSize = 11.sp,
-                color = if (eqActive) primaryColor else TextInk.copy(alpha = 0.6f)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { presetNameDraft = ""; showSaveDialog = true }) {
+                    Text("+ Simpan Preset", fontSize = 12.sp, color = primaryColor)
+                }
+                Text(
+                    if (eqActive) "AudioFX Aktif" else "Siap (Putar lagu)",
+                    fontSize = 11.sp,
+                    color = if (eqActive) primaryColor else TextInk.copy(alpha = 0.6f)
+                )
+            }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(BUILTIN_EQ_PRESETS) { preset ->
@@ -1010,6 +1022,50 @@ internal fun EqualizerSheetContent(
                     )
                 )
             }
+            items(customPresets) { preset ->
+                FilterChip(
+                    selected = activePresetId == preset.id,
+                    onClick = { onSelectPreset(preset.id) },
+                    label = { Text(preset.name) },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Hapus preset",
+                            modifier = Modifier.size(14.dp).clickable { onDeleteCustomPreset(preset.id) }
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = primaryColor,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+        if (showSaveDialog) {
+            AlertDialog(
+                onDismissRequest = { showSaveDialog = false },
+                containerColor = CardDark,
+                titleContentColor = TextInk,
+                textContentColor = TextInk,
+                title = { Text("Simpan Preset EQ") },
+                text = {
+                    OutlinedTextField(
+                        value = presetNameDraft,
+                        onValueChange = { presetNameDraft = it },
+                        placeholder = { Text("Nama preset...") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onSaveCustomPreset(presetNameDraft)
+                        showSaveDialog = false
+                    }) { Text("Simpan", color = primaryColor) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSaveDialog = false }) { Text("Batal", color = TextInk) }
+                }
+            )
         }
         bandsDb.forEachIndexed { idx, db ->
             Row(
@@ -1369,7 +1425,7 @@ internal fun SongOptionsSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    Icons.Default.VolumeDown,
+                    Icons.AutoMirrored.Filled.VolumeDown,
                     contentDescription = null,
                     tint = TextInk.copy(alpha = 0.7f)
                 )
@@ -1383,7 +1439,7 @@ internal fun SongOptionsSheetContent(
                     )
                 )
                 Icon(
-                    Icons.Default.VolumeUp,
+                    Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = null,
                     tint = TextInk.copy(alpha = 0.7f)
                 )

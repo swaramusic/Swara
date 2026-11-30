@@ -201,6 +201,35 @@ class SwaraPlaybackService : MediaLibraryService() {
         var listenBrainzToken: String = ""
 
         @Volatile
+        var lastFmEnabled: Boolean = false
+
+        @Volatile
+        var lastFmApiKey: String = ""
+
+        @Volatile
+        var lastFmApiSecret: String = ""
+
+        @Volatile
+        var lastFmSessionKey: String = ""
+
+        private var listenWakeLock: android.os.PowerManager.WakeLock? = null
+
+        fun setListenRoomKeepAlive(active: Boolean) {
+            val svc = activeService ?: return
+            if (active) {
+                if (listenWakeLock == null) {
+                    val pm = svc.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                    listenWakeLock = pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Swara::ListenTogether")
+                }
+                if (listenWakeLock?.isHeld == false) {
+                    runCatching { listenWakeLock?.acquire(4 * 60 * 60 * 1000L) }
+                }
+            } else {
+                runCatching { if (listenWakeLock?.isHeld == true) listenWakeLock?.release() }
+            }
+        }
+
+        @Volatile
         var videoModeEnabled: Boolean = false
 
         @Volatile
@@ -433,7 +462,9 @@ class SwaraPlaybackService : MediaLibraryService() {
                     val seg = activeSponsorSegments.firstOrNull { pos in it.startMs until (it.endMs - 300L) }
                     if (seg != null) exo.seekTo(seg.endMs)
                 }
-                if (listenBrainzEnabled && listenBrainzToken.isNotBlank() && item != null && curId.isNotBlank()) {
+                val scrobbleAllowed = (listenBrainzEnabled && listenBrainzToken.isNotBlank()) ||
+                    (lastFmEnabled && lastFmSessionKey.isNotBlank())
+                if (scrobbleAllowed && item != null && curId.isNotBlank()) {
                     val reachedThreshold = pos >= 30_000L || (dur > 0L && pos >= dur / 2)
                     if (reachedThreshold && scrobbledTrackIds.add(curId)) {
                         val tr = Track(
@@ -443,13 +474,15 @@ class SwaraPlaybackService : MediaLibraryService() {
                             artworkUrl = "",
                             durationMs = dur.coerceAtLeast(0L)
                         )
-                        val tok = listenBrainzToken
+                        val lbTok = listenBrainzToken
+                        val lbOn = listenBrainzEnabled && lbTok.isNotBlank()
+                        val lfmOn = lastFmEnabled && lastFmSessionKey.isNotBlank()
+                        val lfmKey = lastFmApiKey
+                        val lfmSec = lastFmApiSecret
+                        val lfmSk = lastFmSessionKey
                         cacheExecutor.execute {
-                            SwaraMediaEnhancements.submitListenBrainz(
-                                tok,
-                                tr,
-                                isPlayingNow = false
-                            )
+                            if (lbOn) SwaraMediaEnhancements.submitListenBrainz(lbTok, tr, isPlayingNow = false)
+                            if (lfmOn) SwaraMediaEnhancements.submitLastFm(lfmKey, lfmSec, lfmSk, tr, isNowPlaying = false)
                         }
                     }
                 }
@@ -606,20 +639,24 @@ class SwaraPlaybackService : MediaLibraryService() {
                             if (activeSponsorTrackId == trackId) activeSponsorSegments = segs
                         }
                     }
-                    if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) {
+                    if ((listenBrainzEnabled && listenBrainzToken.isNotBlank()) ||
+                        (lastFmEnabled && lastFmSessionKey.isNotBlank())
+                    ) {
                         val tr = Track(
                             id = trackId,
                             title = mediaItem?.mediaMetadata?.title?.toString().orEmpty(),
                             artist = mediaItem?.mediaMetadata?.artist?.toString().orEmpty(),
                             artworkUrl = ""
                         )
-                        val tok = listenBrainzToken
+                        val lbTok = listenBrainzToken
+                        val lbOn = listenBrainzEnabled && lbTok.isNotBlank()
+                        val lfmOn = lastFmEnabled && lastFmSessionKey.isNotBlank()
+                        val lfmKey = lastFmApiKey
+                        val lfmSec = lastFmApiSecret
+                        val lfmSk = lastFmSessionKey
                         cacheExecutor.execute {
-                            SwaraMediaEnhancements.submitListenBrainz(
-                                tok,
-                                tr,
-                                isPlayingNow = true
-                            )
+                            if (lbOn) SwaraMediaEnhancements.submitListenBrainz(lbTok, tr, isPlayingNow = true)
+                            if (lfmOn) SwaraMediaEnhancements.submitLastFm(lfmKey, lfmSec, lfmSk, tr, isNowPlaying = true)
                         }
                     }
                 }
@@ -817,6 +854,30 @@ class SwaraPlaybackService : MediaLibraryService() {
                     refreshWidget()
                 }
             }
+            SwaraWidgetProvider.ACTION_TOGGLE_LIKE -> {
+                val item = player?.currentMediaItem
+                val tid = item?.mediaId.orEmpty()
+                if (tid.isNotBlank() && !tid.startsWith("browse:")) {
+                    val prefs = getSharedPreferences("swara_native_prefs", MODE_PRIVATE)
+                    val curLiked = db.loadTrackList("liked", prefs).toMutableList()
+                    val idx = curLiked.indexOfFirst { it.id == tid }
+                    if (idx >= 0) {
+                        curLiked.removeAt(idx)
+                    } else {
+                        curLiked.add(
+                            0,
+                            Track(
+                                id = tid,
+                                title = item?.mediaMetadata?.title?.toString().orEmpty(),
+                                artist = item?.mediaMetadata?.artist?.toString().orEmpty(),
+                                artworkUrl = item?.mediaMetadata?.artworkUri?.toString().orEmpty()
+                            )
+                        )
+                    }
+                    db.saveTrackList("liked", curLiked)
+                    refreshWidget()
+                }
+            }
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -889,6 +950,9 @@ class SwaraPlaybackService : MediaLibraryService() {
                 if (id.isNotBlank()) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else ""
             }
         val bmp = if (artUrl.isNotBlank()) artCache[artUrl] else null
+        val prefs = getSharedPreferences("swara_native_prefs", MODE_PRIVATE)
+        val tid = item?.mediaId.orEmpty()
+        val isLiked = tid.isNotBlank() && db.loadTrackList("liked", prefs).any { it.id == tid }
         SwaraWidgetProvider.updateAllWidgets(
             this,
             title,
@@ -898,7 +962,8 @@ class SwaraPlaybackService : MediaLibraryService() {
             exo.shuffleModeEnabled,
             exo.repeatMode,
             exo.currentPosition,
-            exo.duration
+            exo.duration,
+            isLiked
         )
     }
 

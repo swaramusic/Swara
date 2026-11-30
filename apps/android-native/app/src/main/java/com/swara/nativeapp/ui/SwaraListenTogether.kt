@@ -20,6 +20,7 @@ fun SwaraViewModel.createListenRoom() {
         repeat(10) { append(alphabet[rng.nextInt(alphabet.length)]) }
     }
     listenJob?.cancel()
+    com.swara.nativeapp.playback.SwaraPlaybackService.setListenRoomKeepAlive(true)
     _ui.update {
         it.copy(
             listenRoomCode = code,
@@ -84,6 +85,7 @@ fun SwaraViewModel.createListenRoom() {
             }
         } finally {
             stateSyncLoop.cancel()
+            com.swara.nativeapp.playback.SwaraPlaybackService.setListenRoomKeepAlive(false)
         }
     }
 }
@@ -92,6 +94,7 @@ fun SwaraViewModel.joinListenRoom(rawCode: String) {
     val code = rawCode.trim().uppercase()
     if (!safeRoomRegex.matches(code)) return
     listenJob?.cancel()
+    com.swara.nativeapp.playback.SwaraPlaybackService.setListenRoomKeepAlive(true)
     val peerId = "p_${System.currentTimeMillis()}_${(100..999).random()}"
     _ui.update {
         it.copy(
@@ -155,6 +158,7 @@ fun SwaraViewModel.joinListenRoom(rawCode: String) {
         } finally {
             heartbeat.cancel()
             sendPeerEvent(code, "leave", peerId)
+            com.swara.nativeapp.playback.SwaraPlaybackService.setListenRoomKeepAlive(false)
         }
     }
 }
@@ -202,6 +206,8 @@ private fun SwaraViewModel.sendPeerEvent(code: String, ev: String, peerId: Strin
 
 fun SwaraViewModel.leaveListenRoom() {
     listenJob?.cancel()
+    com.swara.nativeapp.playback.SwaraPlaybackService.setListenRoomKeepAlive(false)
+    com.swara.nativeapp.playback.SwaraPlaybackService.setListenRoomKeepAlive(true)
     _ui.update {
         it.copy(
             listenRoomCode = null,

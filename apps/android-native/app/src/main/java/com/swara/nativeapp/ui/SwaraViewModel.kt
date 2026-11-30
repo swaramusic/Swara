@@ -76,6 +76,7 @@ data class SwaraUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val activeEqId: String = "flat",
     val eqBands: List<Float> = listOf(0f, 0f, 0f, 0f, 0f),
+    val customEqPresets: List<com.swara.nativeapp.model.EqPreset> = emptyList(),
     val speed: Float = 1.0f,
     val pitch: Float = 1.0f,
     val reverbPct: Int = 0,
@@ -117,6 +118,11 @@ data class SwaraUiState(
     val sponsorBlockEnabled: Boolean = true,
     val listenBrainzEnabled: Boolean = false,
     val listenBrainzToken: String = "",
+    val lastFmEnabled: Boolean = false,
+    val lastFmApiKey: String = "",
+    val lastFmApiSecret: String = "",
+    val lastFmSessionKey: String = "",
+    val autoDownloadLikedWifi: Boolean = false,
     val contentFilterMode: String = "all",
     val filterAiContent: Boolean = false,
     val videoModeEnabled: Boolean = false,
@@ -218,6 +224,22 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 listenBrainzToken = (prefs.getString("listenbrainz_token", "") ?: "").also {
                     SwaraPlaybackService.listenBrainzToken = it
                 },
+                lastFmEnabled = prefs.getBoolean("lastfm_enabled", false).also {
+                    SwaraPlaybackService.lastFmEnabled = it
+                },
+                lastFmApiKey = (prefs.getString("lastfm_api_key", "") ?: "").also {
+                    SwaraPlaybackService.lastFmApiKey = it
+                },
+                lastFmApiSecret = (prefs.getString("lastfm_api_secret", "") ?: "").also {
+                    SwaraPlaybackService.lastFmApiSecret = it
+                },
+                lastFmSessionKey = (prefs.getString("lastfm_sk", "") ?: "").also {
+                    SwaraPlaybackService.lastFmSessionKey = it
+                },
+                autoDownloadLikedWifi = prefs.getBoolean("auto_dl_liked_wifi", false),
+                customEqPresets = com.swara.nativeapp.data.SwaraMediaEnhancements.decodeEqPresets(
+                    prefs.getString("custom_eq_presets", "[]") ?: "[]"
+                ),
                 contentFilterMode = prefs.getString("content_filter_mode", "all") ?: "all",
                 filterAiContent = prefs.getBoolean("filter_ai_content", false),
                 downloadTreeUri = prefs.getString("download_tree_uri", "") ?: ""
@@ -982,6 +1004,30 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(listenBrainzEnabled = enabled, listenBrainzToken = clean) }
     }
 
+    fun setLastFm(enabled: Boolean, apiKey: String, apiSecret: String, sessionKey: String) {
+        val k = apiKey.trim()
+        val s = apiSecret.trim()
+        val sk = sessionKey.trim()
+        prefs.edit()
+            .putBoolean("lastfm_enabled", enabled)
+            .putString("lastfm_api_key", k)
+            .putString("lastfm_api_secret", s)
+            .putString("lastfm_sk", sk)
+            .apply()
+        SwaraPlaybackService.lastFmEnabled = enabled
+        SwaraPlaybackService.lastFmApiKey = k
+        SwaraPlaybackService.lastFmApiSecret = s
+        SwaraPlaybackService.lastFmSessionKey = sk
+        _ui.update {
+            it.copy(lastFmEnabled = enabled, lastFmApiKey = k, lastFmApiSecret = s, lastFmSessionKey = sk)
+        }
+    }
+
+    fun setAutoDownloadLikedWifi(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_dl_liked_wifi", enabled).apply()
+        _ui.update { it.copy(autoDownloadLikedWifi = enabled) }
+    }
+
     fun setContentFilterMode(mode: String) {
         val m = if (mode in listOf("all", "sfw", "explicit")) mode else "all"
         prefs.edit().putString("content_filter_mode", m).apply()
@@ -1051,6 +1097,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleLike(track: Track) {
+        val wasLiked = _ui.value.likedTracks.any { it.id == track.id }
         _ui.update { st ->
             val exists = st.likedTracks.any { it.id == track.id }
             val next = if (exists) {
@@ -1063,7 +1110,21 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             st.copy(likedTracks = next)
         }
         saveTrackList("liked", _ui.value.likedTracks)
+        if (!wasLiked && _ui.value.autoDownloadLikedWifi &&
+            _ui.value.downloadedTracks.none { it.id == track.id } &&
+            isOnWifi()
+        ) {
+            downloadTrack(track)
+        }
     }
+
+    private fun isOnWifi(): Boolean = runCatching {
+        val cm = getApplication<Application>().getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    }.getOrDefault(false)
 
     internal fun saveTrackList(key: String, list: List<Track>) {
         db.saveTrackList(key, list)

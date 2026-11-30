@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -71,6 +72,11 @@ internal fun SettingsScreen(
     sponsorBlockEnabled: Boolean = true,
     listenBrainzEnabled: Boolean = false,
     listenBrainzToken: String = "",
+    lastFmEnabled: Boolean = false,
+    lastFmApiKey: String = "",
+    lastFmApiSecret: String = "",
+    lastFmSessionKey: String = "",
+    autoDownloadLikedWifi: Boolean = false,
     contentFilterMode: String = "all",
     filterAiContent: Boolean = false,
     sleepRemainingSec: Int,
@@ -85,6 +91,8 @@ internal fun SettingsScreen(
     onToggleSponsorBlock: (Boolean) -> Unit = {},
     onToggleTranslateLyrics: (Boolean) -> Unit = {},
     onSaveListenBrainz: (Boolean, String) -> Unit = { _, _ -> },
+    onSaveLastFm: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> },
+    onToggleAutoDownloadLikedWifi: (Boolean) -> Unit = {},
     onSelectContentFilter: (String) -> Unit = {},
     onToggleFilterAiContent: (Boolean) -> Unit = {},
     onExportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
@@ -658,15 +666,50 @@ internal fun SettingsScreen(
                                 )
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Download,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Auto-Download Liked (Wi-Fi)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Unduh otomatis lagu yang di-Like saat Wi-Fi",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = autoDownloadLikedWifi,
+                                onCheckedChange = onToggleAutoDownloadLikedWifi,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
                     }
                 }
             }
             HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
 
-            // 3. Integrations (Discord Soon, ListenBrainz, Listen Together)
+            // 3. Integrations (Discord Soon, ListenBrainz, Last.fm, Listen Together)
             val ltLabel = if (listenRoomCode != null) "${S.listenTogether}: ${listenStatus ?: listenRoomCode}" else S.listenTogether
             val lbLabel = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "ListenBrainz: Aktif" else "ListenBrainz Scrobbler"
+            val lfmLabel = if (lastFmEnabled && lastFmSessionKey.isNotBlank()) "Last.fm: Aktif" else "Last.fm Scrobbler"
             var showListenBrainzDialog by remember { mutableStateOf(false) }
+            var showLastFmDialog by remember { mutableStateOf(false) }
             SettingsGroupHeader(
                 icon = Icons.Default.Hub,
                 title = S.integrationsTitle,
@@ -689,6 +732,9 @@ internal fun SettingsScreen(
                     ) {
                         SettingsFlatRow(Icons.Default.LibraryMusic, lbLabel, primaryColor, onClick = {
                             showListenBrainzDialog = true
+                        })
+                        SettingsFlatRow(Icons.Default.Radio, lfmLabel, primaryColor, onClick = {
+                            showLastFmDialog = true
                         })
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
@@ -733,6 +779,39 @@ internal fun SettingsScreen(
                         )
                     }
                 }
+            }
+            if (showLastFmDialog) {
+                var lfmEnabledDraft by remember { mutableStateOf(lastFmEnabled) }
+                var lfmKeyDraft by remember { mutableStateOf(lastFmApiKey) }
+                var lfmSecDraft by remember { mutableStateOf(lastFmApiSecret) }
+                var lfmSkDraft by remember { mutableStateOf(lastFmSessionKey) }
+                AlertDialog(
+                    onDismissRequest = { showLastFmDialog = false },
+                    containerColor = CardDark,
+                    titleContentColor = TextInk,
+                    textContentColor = TextInk,
+                    title = { Text("Last.fm Scrobbling") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = lfmKeyDraft, onValueChange = { lfmKeyDraft = it }, placeholder = { Text("API Key") }, singleLine = true)
+                            OutlinedTextField(value = lfmSecDraft, onValueChange = { lfmSecDraft = it }, placeholder = { Text("API Secret") }, singleLine = true)
+                            OutlinedTextField(value = lfmSkDraft, onValueChange = { lfmSkDraft = it }, placeholder = { Text("Session Key (sk)") }, singleLine = true)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text("Aktifkan Scrobble", modifier = Modifier.weight(1f), fontSize = 14.sp, color = TextInk)
+                                Switch(checked = lfmEnabledDraft, onCheckedChange = { lfmEnabledDraft = it })
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            onSaveLastFm(lfmEnabledDraft, lfmKeyDraft, lfmSecDraft, lfmSkDraft)
+                            showLastFmDialog = false
+                        }) { Text("Simpan", color = primaryColor) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showLastFmDialog = false }) { Text("Batal", color = TextInk) }
+                    }
+                )
             }
             if (showListenBrainzDialog) {
                 var lbEnabledDraft by remember { mutableStateOf(listenBrainzEnabled) }
@@ -1268,7 +1347,7 @@ internal fun UserPlaylistOverlay(
                     ) {
                         IconButton(onClick = onClose) {
                             Icon(
-                                Icons.Default.ArrowBack,
+                                Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
                                 tint = TextInk
                             )
@@ -1927,7 +2006,7 @@ internal fun AboutOverlay(primaryColor: Color, glowColor: Color, onClose: () -> 
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextInk)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextInk)
             }
             Text(S.aboutTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextInk)
         }
@@ -2383,7 +2462,7 @@ internal fun StorageOverlay(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextInk)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextInk)
             }
             Text(S.storageTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextInk)
         }
@@ -3041,7 +3120,7 @@ internal fun DiscordSettingsOverlay(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextInk)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextInk)
         }
         Text("Discord", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = TextInk)
 

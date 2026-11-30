@@ -1107,6 +1107,11 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 sponsorBlockEnabled = state.sponsorBlockEnabled,
                                 listenBrainzEnabled = state.listenBrainzEnabled,
                                 listenBrainzToken = state.listenBrainzToken,
+                                lastFmEnabled = state.lastFmEnabled,
+                                lastFmApiKey = state.lastFmApiKey,
+                                lastFmApiSecret = state.lastFmApiSecret,
+                                lastFmSessionKey = state.lastFmSessionKey,
+                                autoDownloadLikedWifi = state.autoDownloadLikedWifi,
                                 contentFilterMode = state.contentFilterMode,
                                 filterAiContent = state.filterAiContent,
                                 sleepRemainingSec = state.sleepTimerRemainingSec,
@@ -1121,6 +1126,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 onToggleSponsorBlock = { vm.setSponsorBlock(it) },
                                 onToggleTranslateLyrics = { vm.setTranslateLyrics(it) },
                                 onSaveListenBrainz = { en, tok -> vm.setListenBrainz(en, tok) },
+                                onSaveLastFm = { en, k, s, sk -> vm.setLastFm(en, k, s, sk) },
+                                onToggleAutoDownloadLikedWifi = { vm.setAutoDownloadLikedWifi(it) },
                                 onSelectContentFilter = { vm.setContentFilterMode(it) },
                                 onToggleFilterAiContent = { vm.setFilterAiContent(it) },
                                 onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },
@@ -2118,7 +2125,10 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         bandsDb = state.eqBands,
                         primaryColor = primaryColor,
                         onSelectPreset = { vm.selectEqPreset(it) },
-                        onChangeBand = { idx, db -> vm.setEqBand(idx, db) }
+                        onChangeBand = { idx, db -> vm.setEqBand(idx, db) },
+                        customPresets = state.customEqPresets,
+                        onSaveCustomPreset = { vm.saveCustomEqPreset(it) },
+                        onDeleteCustomPreset = { vm.deleteCustomEqPreset(it) }
                     )
                 }
             }
