@@ -246,3 +246,16 @@ internal fun SwaraViewModel.savePlaylists(list: List<UserPlaylist>) {
 }
 
 internal fun SwaraViewModel.loadPlaylists(): List<UserPlaylist> = db.loadPlaylists(prefs)
+
+fun SwaraViewModel.exportPlaylistM3u(playlist: UserPlaylist, uri: Uri, onResult: (String) -> Unit) {
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val msg = runCatching {
+            val content = com.swara.nativeapp.data.SwaraMediaEnhancements.buildM3uPlaylist(playlist.name, playlist.tracks)
+            getApplication<android.app.Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            } ?: error("Tidak bisa menulis file")
+            "Ekspor ${playlist.tracks.size} lagu ke .m3u berhasil"
+        }.getOrElse { "Gagal ekspor: ${it.message ?: "Error"}" }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onResult(msg) }
+    }
+}

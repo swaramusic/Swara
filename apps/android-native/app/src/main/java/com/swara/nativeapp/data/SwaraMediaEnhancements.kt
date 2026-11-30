@@ -85,6 +85,18 @@ object SwaraMediaEnhancements {
         }
     }
 
+    fun buildM3uPlaylist(name: String, tracks: List<Track>): String = buildString {
+        appendLine("#EXTM3U")
+        appendLine("#PLAYLIST:${name.replace("\n", " ").trim()}")
+        for (t in tracks) {
+            val sec = (t.durationMs / 1000L).coerceAtLeast(0L)
+            val artist = t.artist.ifBlank { "Unknown" }.replace("\n", " ")
+            val title = t.title.replace("\n", " ")
+            appendLine("#EXTINF:$sec,$artist - $title")
+            appendLine("https://music.youtube.com/watch?v=${t.id}")
+        }
+    }
+
     /** Parses M3U / M3U8 playlists into `(playlistName, listOf(title to artist))`. */
     fun parseM3uPlaylist(
         content: String,

@@ -99,6 +99,7 @@ data class SwaraUiState(
     val discordShowButtons: Boolean = true,
     val discordTemplate: String = "app",
     val sleepTimerRemainingSec: Int = 0,
+    val sleepAtEndOfTrack: Boolean = false,
     val isImportingPlaylist: Boolean = false,
     val listenRoomCode: String? = null,
     val listenIsHost: Boolean = false,
@@ -230,6 +231,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     internal var controller: MediaController? = null
     private var lastLyricsTrackId: String? = null
     private var sleepJob: Job? = null
+    private var sleepEndTrackId: String? = null
     internal var listenJob: Job? = null
     private var unshuffledQueue: List<Track> = emptyList()
 
@@ -579,32 +581,53 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cycleSleepTimer() {
-        val currentMin = (_ui.value.sleepTimerRemainingSec + 59) / 60
+        val st = _ui.value
+        if (st.sleepAtEndOfTrack) {
+            sleepJob?.cancel()
+            sleepEndTrackId = null
+            _ui.update { it.copy(sleepTimerRemainingSec = 0, sleepAtEndOfTrack = false) }
+            controller?.volume = st.volume
+            return
+        }
+        val currentMin = (st.sleepTimerRemainingSec + 59) / 60
         val nextMin =
             when {
                 currentMin <= 0 -> 15
                 currentMin <= 15 -> 30
                 currentMin <= 30 -> 45
                 currentMin <= 45 -> 60
-                else -> 0
+                else -> -1 // End of track
             }
         sleepJob?.cancel()
-        if (nextMin == 0) {
-            _ui.update { it.copy(sleepTimerRemainingSec = 0) }
+        if (nextMin == -1) {
+            sleepEndTrackId = st.currentTrack?.id
+            _ui.update { it.copy(sleepTimerRemainingSec = 0, sleepAtEndOfTrack = true) }
             return
         }
-        _ui.update { it.copy(sleepTimerRemainingSec = nextMin * 60) }
+        sleepEndTrackId = null
+        _ui.update { it.copy(sleepTimerRemainingSec = nextMin * 60, sleepAtEndOfTrack = false) }
         sleepJob =
             viewModelScope.launch {
                 while (_ui.value.sleepTimerRemainingSec > 0) {
                     delay(1000)
                     val rem = (_ui.value.sleepTimerRemainingSec - 1).coerceAtLeast(0)
                     _ui.update { it.copy(sleepTimerRemainingSec = rem) }
-                    if (rem == 0) {
+                    val baseVol = _ui.value.volume
+                    if (rem in 1..10) {
+                        controller?.volume = (baseVol * (rem / 10f)).coerceIn(0.05f, 1f)
+                    } else if (rem == 0) {
                         controller?.pause()
+                        controller?.volume = baseVol
                     }
                 }
             }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val mc = controller ?: return
+        if (fromIndex in 0 until mc.mediaItemCount && toIndex in 0 until mc.mediaItemCount && fromIndex != toIndex) {
+            mc.moveMediaItem(fromIndex, toIndex)
+        }
     }
 
     fun removeFromQueue(index: Int) {
@@ -879,6 +902,16 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(lyrics = res, isLoadingLyrics = false) }
                 }
             }
+        }
+        if (!mc.isPlaying && current != null && dur > 600_000L) {
+            val pos = mc.currentPosition.coerceAtLeast(0L)
+            val saved = if (pos in 15_000L..(dur - 15_000L)) pos else 0L
+            prefs.edit().putLong("resume_pos_${current.id}", saved).apply()
+        }
+        if (_ui.value.sleepAtEndOfTrack && current != null && sleepEndTrackId != null && current.id != sleepEndTrackId) {
+            sleepEndTrackId = null
+            _ui.update { it.copy(sleepAtEndOfTrack = false) }
+            mc.pause()
         }
         if (_ui.value.listenIsHost && _ui.value.listenRoomCode != null) {
             broadcastRoomState(current, mc.currentPosition, mc.isPlaying)

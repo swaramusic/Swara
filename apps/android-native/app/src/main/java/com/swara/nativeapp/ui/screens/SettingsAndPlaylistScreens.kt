@@ -74,6 +74,7 @@ internal fun SettingsScreen(
     contentFilterMode: String = "all",
     filterAiContent: Boolean = false,
     sleepRemainingSec: Int,
+    sleepAtEndOfTrack: Boolean = false,
     currentTrack: Track?,
     primaryColor: Color,
     onSelectThemeMode: (String) -> Unit,
@@ -410,12 +411,12 @@ internal fun SettingsScreen(
                                 }
                             }
                         }
-                        val sleepLabel = if (sleepRemainingSec > 0) {
-                            "Sleep Timer: ${formatMs(
+                        val sleepLabel = when {
+                            sleepAtEndOfTrack -> "Sleep Timer: End of Track"
+                            sleepRemainingSec > 0 -> "Sleep Timer: ${formatMs(
                                 sleepRemainingSec * 1000L
                             )}"
-                        } else {
-                            S.sleepTimerOff
+                            else -> S.sleepTimerOff
                         }
                         SettingsFlatRow(
                             Icons.Default.Bedtime,
@@ -1190,7 +1191,8 @@ internal fun UserPlaylistOverlay(
     onDownloadAll: () -> Unit,
     onSaveToPlaylist: (Track) -> Unit,
     onRemoveTrack: (Track) -> Unit,
-    onEditPlaylist: (String, Uri?) -> Unit
+    onEditPlaylist: (String, Uri?) -> Unit,
+    onExportM3u: (UserPlaylist, Uri, (String) -> Unit) -> Unit = { _, _, _ -> }
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -1204,6 +1206,16 @@ internal fun UserPlaylistOverlay(
     val coverPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri -> if (uri != null) pickedCoverUri = uri }
+    val m3uCtx = androidx.compose.ui.platform.LocalContext.current
+    val m3uExporter = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        if (uri != null) {
+            onExportM3u(playlist, uri) { msg ->
+                android.widget.Toast.makeText(m3uCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val displayedTracks = remember(playlist.tracks, searchQuery, sortMode) {
         val base = when (sortMode) {
@@ -1622,6 +1634,11 @@ internal fun UserPlaylistOverlay(
                     editName = playlist.name
                     pickedCoverUri = null
                     showEditDialog = true
+                }
+                PlaylistMenuRow(Icons.Default.IosShare, "Export .m3u") {
+                    showMenuSheet = false
+                    val safeName = playlist.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "playlist" }
+                    m3uExporter.launch("$safeName.m3u")
                 }
             }
         }

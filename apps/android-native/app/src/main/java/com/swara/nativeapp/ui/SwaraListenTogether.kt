@@ -9,6 +9,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Listen Together room host/guest SSE sync logic for SwaraViewModel. */
 fun SwaraViewModel.createListenRoom() {
@@ -193,7 +195,7 @@ private fun SwaraViewModel.sendPeerEvent(code: String, ev: String, peerId: Strin
     val payload = org.json.JSONObject().put("ev", ev).put("peer", peerId).toString()
     val req = okhttp3.Request.Builder()
         .url("https://ntfy.sh/swara-room-$code")
-        .post(okhttp3.RequestBody.create(null, payload))
+        .post(payload.toRequestBody("application/json".toMediaType()))
         .build()
     runCatching { dlClient.newCall(req).execute().close() }
 }
@@ -225,7 +227,7 @@ internal fun SwaraViewModel.broadcastRoomState(track: Track?, posMs: Long, playi
             .toString()
         val req = okhttp3.Request.Builder()
             .url("https://ntfy.sh/swara-room-$code")
-            .post(okhttp3.RequestBody.create(null, payload))
+            .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
         runCatching { dlClient.newCall(req).execute().close() }
     }
