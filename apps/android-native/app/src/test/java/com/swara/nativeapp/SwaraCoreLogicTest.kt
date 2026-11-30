@@ -303,5 +303,24 @@ class SwaraCoreLogicTest {
         assertTrue(m3u.contains("#PLAYLIST:Roadtrip"))
         assertTrue(m3u.contains("#EXTINF:245,Dewa 19 - Kangen"))
         assertTrue(m3u.contains("https://music.youtube.com/watch?v=abc123"))
+
+        val sig = com.swara.nativeapp.data.SwaraMediaEnhancements.buildLastFmSignature(
+            mapOf("method" to "track.scrobble", "api_key" to "k1", "sk" to "s1"),
+            "sec"
+        )
+        assertEquals(32, sig.length)
+
+        val warmPreset = com.swara.nativeapp.model.EqPreset(
+            "ceq_1",
+            "Warm",
+            listOf(2f, 1f, 0f, -1f, -2f)
+        )
+        val presets = listOf(warmPreset)
+        val decodedPresets = com.swara.nativeapp.data.SwaraMediaEnhancements.decodeEqPresets(
+            com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(presets)
+        )
+        assertEquals(1, decodedPresets.size)
+        assertEquals("Warm", decodedPresets[0].name)
+        assertEquals(listOf(2f, 1f, 0f, -1f, -2f), decodedPresets[0].bandsDb)
     }
 }

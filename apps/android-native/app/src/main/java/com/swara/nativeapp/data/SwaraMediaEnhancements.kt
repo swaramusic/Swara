@@ -1,9 +1,12 @@
 package com.swara.nativeapp.data
 
+import com.swara.nativeapp.model.EqPreset
 import com.swara.nativeapp.model.LyricLine
 import com.swara.nativeapp.model.Track
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -256,4 +259,69 @@ object SwaraMediaEnhancements {
             http.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
     }
+
+    fun buildLastFmSignature(params: Map<String, String>, secret: String): String {
+        val raw = params.toSortedMap().entries.joinToString("") { "${it.key}${it.value}" } + secret.trim()
+        val bytes = MessageDigest.getInstance("MD5").digest(raw.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun submitLastFm(
+        apiKey: String,
+        apiSecret: String,
+        sessionKey: String,
+        track: Track,
+        isNowPlaying: Boolean,
+        timestampSec: Long = System.currentTimeMillis() / 1000L,
+    ): Boolean {
+        val key = apiKey.trim()
+        val sec = apiSecret.trim()
+        val sk = sessionKey.trim()
+        if (key.isBlank() || sec.isBlank() || sk.isBlank() || track.title.isBlank()) return false
+        val params = mutableMapOf(
+            "method" to if (isNowPlaying) "track.updateNowPlaying" else "track.scrobble",
+            "api_key" to key,
+            "sk" to sk,
+            "track" to track.title,
+            "artist" to track.artist.ifBlank { "Unknown Artist" },
+        )
+        if (!isNowPlaying) params["timestamp"] = timestampSec.toString()
+        val sig = buildLastFmSignature(params, sec)
+        val form = FormBody.Builder().apply {
+            params.forEach { (k, v) -> add(k, v) }
+            add("api_sig", sig)
+            add("format", "json")
+        }.build()
+        return runCatching {
+            val req = Request.Builder().url("https://ws.audioscrobbler.com/2.0/").post(form).build()
+            http.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    fun encodeEqPresets(presets: List<EqPreset>): String = JSONArray().apply {
+        presets.forEach { p ->
+            put(
+                JSONObject()
+                    .put("id", p.id)
+                    .put("name", p.name)
+                    .put("bands", JSONArray(p.bandsDb.map { it.toDouble() })),
+            )
+        }
+    }.toString()
+
+    fun decodeEqPresets(raw: String): List<EqPreset> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id").trim()
+                val name = o.optString("name").trim()
+                val bArr = o.optJSONArray("bands") ?: continue
+                val bands = (0 until bArr.length()).map { bArr.optDouble(it, 0.0).toFloat() }
+                if (id.isNotBlank() && name.isNotBlank() && bands.size == 5) {
+                    add(EqPreset(id, name, bands))
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
 }

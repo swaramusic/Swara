@@ -68,9 +68,33 @@ fun SwaraViewModel.setPlayerVolume(vol: Float) {
 }
 
 fun SwaraViewModel.selectEqPreset(presetId: String) {
-    val preset = BUILTIN_EQ_PRESETS.find { it.id == presetId } ?: return
+    val preset = (BUILTIN_EQ_PRESETS + _ui.value.customEqPresets).find { it.id == presetId } ?: return
     _ui.update { it.copy(activeEqId = preset.id, eqBands = preset.bandsDb) }
     SwaraPlaybackService.applyEqualizerBands(preset.bandsDb)
+}
+
+fun SwaraViewModel.saveCustomEqPreset(name: String) {
+    val clean = name.trim().take(28)
+    if (clean.isBlank()) return
+    val preset = com.swara.nativeapp.model.EqPreset(
+        id = "ceq_${System.currentTimeMillis()}",
+        name = clean,
+        bandsDb = _ui.value.eqBands.toList()
+    )
+    val next = _ui.value.customEqPresets + preset
+    prefs.edit().putString("custom_eq_presets", com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)).apply()
+    _ui.update { it.copy(customEqPresets = next, activeEqId = preset.id) }
+}
+
+fun SwaraViewModel.deleteCustomEqPreset(id: String) {
+    val next = _ui.value.customEqPresets.filterNot { it.id == id }
+    prefs.edit().putString("custom_eq_presets", com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)).apply()
+    _ui.update { st ->
+        st.copy(
+            customEqPresets = next,
+            activeEqId = if (st.activeEqId == id) "custom" else st.activeEqId
+        )
+    }
 }
 
 fun SwaraViewModel.setEqBand(index: Int, gainDb: Float) {

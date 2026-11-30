@@ -211,7 +211,7 @@
     ];
 
     function App() {
-      const [release, setRelease] = useState({ tag: 'v1.0.0', url: RELEASES_URL, label: 'Download APK', hasDirectApk: false });
+      const [release, setRelease] = useState({ tag: 'v1.1.0', url: RELEASES_URL, label: 'Download APK', hasDirectApk: false });
       const [showSupport, setShowSupport] = useState(false);
       const [selectedSupporter, setSelectedSupporter] = useState(null);
       const [showSuggestions, setShowSuggestions] = useState(false);
@@ -228,7 +228,7 @@
             if (!d) return;
             const apk = (d.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
             setRelease({
-              tag: d.tag_name || 'v1.0.0',
+              tag: d.tag_name || 'v1.1.0',
               url: apk?.browser_download_url || d.html_url || RELEASES_URL,
               label: apk?.name ? `Download APK (${d.tag_name || 'Latest'})` : 'Download APK',
               hasDirectApk: Boolean(apk?.browser_download_url),
