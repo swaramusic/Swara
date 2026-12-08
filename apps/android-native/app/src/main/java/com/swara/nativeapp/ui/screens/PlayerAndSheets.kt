@@ -1593,10 +1593,17 @@ internal fun ListenTogetherSheetContent(
                 qrLauncher.launch(opts)
             },
             shape = RoundedCornerShape(50),
-            border = androidx.compose.foundation.BorderStroke(1.dp, primaryColor.copy(alpha = 0.7f)),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                primaryColor.copy(alpha = 0.7f)
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Scan QR Sync Library ke Desktop", color = TextInk, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Scan QR Sync Library ke Desktop",
+                color = TextInk,
+                fontWeight = FontWeight.SemiBold
+            )
         }
         syncStatus?.let { msg ->
             Text(msg, fontSize = 11.sp, color = primaryColor)

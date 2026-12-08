@@ -4,13 +4,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import com.swara.nativeapp.model.Track
 import com.swara.nativeapp.model.UserPlaylist
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -251,43 +251,63 @@ fun SwaraViewModel.syncLibraryWithDesktop(qrPayload: String, onStatus: (String) 
             else -> null
         }
         val code = when {
-            parsed?.scheme == "swara" -> parsed.getQueryParameter("code")?.trim()?.uppercase().orEmpty()
+            parsed?.scheme == "swara" -> parsed.getQueryParameter(
+                "code"
+            )?.trim()?.uppercase().orEmpty()
             lanUrl == null -> raw.uppercase().filter { it.isLetterOrDigit() }
             else -> ""
         }.ifBlank { "SWARA6" }
 
-        withContext(Dispatchers.Main) { onStatus("Menyinkronkan library & playlist dengan Desktop...") }
+        withContext(
+            Dispatchers.Main
+        ) { onStatus("Menyinkronkan library & playlist dengan Desktop...") }
 
         val st = _ui.value
         val payloadJson = org.json.JSONObject().apply {
-            put("likedTracks", org.json.JSONArray().apply {
-                st.likedTracks.forEach { tr ->
-                    put(org.json.JSONObject().apply {
-                        put("id", tr.id)
-                        put("title", tr.title)
-                        put("artist", tr.artist)
-                        put("artworkUrl", tr.artworkUrl)
-                    })
-                }
-            })
-            put("playlists", org.json.JSONArray().apply {
-                st.playlists.forEach { pl ->
-                    put(org.json.JSONObject().apply {
-                        put("id", pl.id)
-                        put("name", pl.name)
-                        put("tracks", org.json.JSONArray().apply {
-                            pl.tracks.forEach { tr ->
-                                put(org.json.JSONObject().apply {
-                                    put("id", tr.id)
-                                    put("title", tr.title)
-                                    put("artist", tr.artist)
-                                    put("artworkUrl", tr.artworkUrl)
-                                })
+            put("sender", "android")
+            put(
+                "likedTracks",
+                org.json.JSONArray().apply {
+                    st.likedTracks.forEach { tr ->
+                        put(
+                            org.json.JSONObject().apply {
+                                put("id", tr.id)
+                                put("title", tr.title)
+                                put("artist", tr.artist)
+                                put("artworkUrl", tr.artworkUrl)
                             }
-                        })
-                    })
+                        )
+                    }
                 }
-            })
+            )
+            put(
+                "playlists",
+                org.json.JSONArray().apply {
+                    st.playlists.forEach { pl ->
+                        put(
+                            org.json.JSONObject().apply {
+                                put("id", pl.id)
+                                put("name", pl.name)
+                                put(
+                                    "tracks",
+                                    org.json.JSONArray().apply {
+                                        pl.tracks.forEach { tr ->
+                                            put(
+                                                org.json.JSONObject().apply {
+                                                    put("id", tr.id)
+                                                    put("title", tr.title)
+                                                    put("artist", tr.artist)
+                                                    put("artworkUrl", tr.artworkUrl)
+                                                }
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            )
         }.toString()
 
         val lanClient = dlClient.newBuilder()
@@ -341,7 +361,11 @@ fun SwaraViewModel.syncLibraryWithDesktop(qrPayload: String, onStatus: (String) 
                     body.lineSequence()
                         .mapNotNull { line -> runCatching { org.json.JSONObject(line) }.getOrNull() }
                         .filter { it.optString("event") == "message" }
-                        .mapNotNull { it.optString("message").takeIf { m -> m.startsWith("{") } }
+                        .mapNotNull {
+                            it.optString("message").takeIf { m ->
+                                m.startsWith("{") && !m.contains("\"sender\":\"android\"")
+                            }
+                        }
                         .lastOrNull()
                 }
             }.getOrNull()
@@ -357,7 +381,12 @@ fun SwaraViewModel.syncLibraryWithDesktop(qrPayload: String, onStatus: (String) 
                     return (0 until arr.length()).mapNotNull { i ->
                         val o = arr.optJSONObject(i) ?: return@mapNotNull null
                         val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                        Track(id, o.optString("title", "Unknown"), o.optString("artist", "Unknown"), o.optString("artworkUrl", ""))
+                        Track(
+                            id,
+                            o.optString("title", "Unknown"),
+                            o.optString("artist", "Unknown"),
+                            o.optString("artworkUrl", "")
+                        )
                     }
                 }
                 val remoteLiked = parseTracks(remote.optJSONArray("likedTracks"))
@@ -369,7 +398,9 @@ fun SwaraViewModel.syncLibraryWithDesktop(qrPayload: String, onStatus: (String) 
                         val id = o.optString("id").ifBlank { "pl_${System.currentTimeMillis()}_$i" }
                         UserPlaylist(id, name, parseTracks(o.optJSONArray("tracks")))
                     }
-                } else emptyList()
+                } else {
+                    emptyList()
+                }
 
                 val curSt = _ui.value
                 val newLiked = remoteLiked.filter { r -> curSt.likedTracks.none { it.id == r.id } }
@@ -377,7 +408,12 @@ fun SwaraViewModel.syncLibraryWithDesktop(qrPayload: String, onStatus: (String) 
 
                 val nextPls = curSt.playlists.toMutableList()
                 remotePls.forEach { rpl ->
-                    val existingIdx = nextPls.indexOfFirst { it.name.equals(rpl.name, ignoreCase = true) }
+                    val existingIdx = nextPls.indexOfFirst {
+                        it.name.equals(
+                            rpl.name,
+                            ignoreCase = true
+                        )
+                    }
                     if (existingIdx >= 0) {
                         val existing = nextPls[existingIdx]
                         val mergedTracks = (existing.tracks + rpl.tracks).distinctBy { it.id }
