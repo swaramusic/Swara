@@ -336,9 +336,22 @@ class SwaraCoreLogicTest {
             outputDevice = "USB DAC",
             isBitPerfectActive = true
         )
+        assertTrue(telem.isLossless)
+        assertTrue(telem.isHiRes)
+        assertTrue(telem.formatSummary().contains("Hi-Res Lossless"))
         assertTrue(telem.formatSummary().contains("FLAC"))
         assertTrue(telem.formatSummary().contains("24-bit / 96 kHz"))
         assertTrue(telem.formatSummary().contains("USB DAC (Bit-Perfect)"))
+        val opusTelem = com.swara.nativeapp.data.AudioTelemetry(
+            codec = "OPUS",
+            bitrateKbps = 134,
+            sampleRateHz = 48000,
+            bitDepth = 16,
+            outputDevice = "Speaker"
+        )
+        assertTrue(!opusTelem.isLossless)
+        assertTrue(!opusTelem.isHiRes)
+        assertTrue(!opusTelem.formatSummary().contains("Lossless"))
     }
 
     @Test
