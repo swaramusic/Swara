@@ -22,10 +22,16 @@ data class UserPlaylist(
     val artworkUri: String = ""
 )
 
+data class LyricWord(
+    val startMs: Long,
+    val text: String
+)
+
 data class LyricLine(
     val startMs: Long,
     val text: String,
-    val translated: String? = null
+    val translated: String? = null,
+    val words: List<LyricWord> = emptyList()
 )
 
 data class LyricsData(

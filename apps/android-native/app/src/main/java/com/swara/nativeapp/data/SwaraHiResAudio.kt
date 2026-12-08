@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.os.Build
@@ -153,6 +154,16 @@ object SwaraHiResAudio {
         )
     }
 
+    fun maxBitDepthSupported(encodings: IntArray): Int = when {
+        encodings.any {
+            it == AudioFormat.ENCODING_PCM_32BIT || it == AudioFormat.ENCODING_PCM_FLOAT
+        } -> 32
+        Build.VERSION.SDK_INT >= 31 && encodings.any {
+            it == AudioFormat.ENCODING_PCM_24BIT_PACKED
+        } -> 24
+        else -> 16
+    }
+
     fun describeActiveOutputDevice(context: Context): Pair<String, Boolean> {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "Speaker" to false
         val outs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -161,14 +172,18 @@ object SwaraHiResAudio {
         }
         if (usb != null) {
             val name = usb.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB DAC"
-            return name to true
+            val maxRate = usb.sampleRates.maxOrNull()?.div(1000)
+            val detail = if (maxRate != null && maxRate >= 48) " ($maxRate kHz)" else ""
+            return "$name$detail" to true
         }
         val bt = outs.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
         }
         if (bt != null) {
             val name = bt.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth Audio"
-            return name to false
+            val maxRate = bt.sampleRates.maxOrNull() ?: 0
+            val hiRes = if (maxRate >= 88200 || maxBitDepthSupported(bt.encodings) >= 24) " Hi-Res" else ""
+            return "$name$hiRes" to false
         }
         val wired = outs.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES

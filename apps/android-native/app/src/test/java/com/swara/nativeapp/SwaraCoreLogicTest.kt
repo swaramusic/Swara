@@ -340,4 +340,32 @@ class SwaraCoreLogicTest {
         assertTrue(telem.formatSummary().contains("24-bit / 96 kHz"))
         assertTrue(telem.formatSummary().contains("USB DAC (Bit-Perfect)"))
     }
+
+    @Test
+    fun parseLrc_parsesWordByWordTimestampsAndBitDepthDetection() {
+        val client = com.swara.nativeapp.data.YouTubeMusicClient()
+        val parsed = client.parseLrc("[00:05.10]<00:05.10>Hello <00:05.60>World")
+        assertEquals(1, parsed.size)
+        assertEquals("Hello World", parsed[0].text)
+        assertEquals(2, parsed[0].words.size)
+        assertEquals(5100L, parsed[0].words[0].startMs)
+        assertEquals("Hello", parsed[0].words[0].text)
+        assertEquals(5600L, parsed[0].words[1].startMs)
+        assertEquals("World", parsed[0].words[1].text)
+        assertEquals(
+            32,
+            com.swara.nativeapp.data.SwaraHiResAudio.maxBitDepthSupported(
+                intArrayOf(
+                    android.media.AudioFormat.ENCODING_PCM_16BIT,
+                    android.media.AudioFormat.ENCODING_PCM_32BIT
+                )
+            )
+        )
+        assertEquals(
+            16,
+            com.swara.nativeapp.data.SwaraHiResAudio.maxBitDepthSupported(
+                intArrayOf(android.media.AudioFormat.ENCODING_PCM_16BIT)
+            )
+        )
+    }
 }

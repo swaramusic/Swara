@@ -770,45 +770,25 @@ internal fun SettingsScreen(
                                 }
                             }
                         }
-                        var showLosslessDialog by remember { mutableStateOf(false) }
-                        val modSub = if (losslessModuleUrl.isNotBlank()) "Lossless Module: Aktif" else "Lossless Module (FLAC/ALAC)"
-                        SettingsFlatRow(Icons.Default.HighQuality, modSub, primaryColor, onClick = { showLosslessDialog = true })
-                        if (showLosslessDialog) {
-                            var urlDraft by remember { mutableStateOf(losslessModuleUrl) }
-                            var testMsg by remember { mutableStateOf<String?>(null) }
-                            val modScope = rememberCoroutineScope()
-                            AlertDialog(
-                                onDismissRequest = { showLosslessDialog = false },
-                                containerColor = CardDark,
-                                titleContentColor = TextInk,
-                                textContentColor = TextInk,
-                                title = { Text("Lossless / Hi-Res Module") },
-                                text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("URL endpoint modul FLAC/ALAC eksternal (fallback otomatis ke YouTube Music bila kosong/gagal).", fontSize = 12.sp, color = TextInk.copy(alpha = 0.7f))
-                                        OutlinedTextField(value = urlDraft, onValueChange = { urlDraft = it }, placeholder = { Text("https://...") }, singleLine = true)
-                                        OutlinedButton(
-                                            onClick = {
-                                                testMsg = "Menguji..."
-                                                modScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                                    val r = com.swara.nativeapp.data.SwaraHiResAudio.testLosslessModule(urlDraft)
-                                                    testMsg = r.getOrElse { "Gagal: ${it.message ?: "Error"}" }
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Test Koneksi", color = primaryColor) }
-                                        if (testMsg != null) Text(testMsg!!, fontSize = 12.sp, color = primaryColor)
-                                    }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.HighQuality, contentDescription = null, tint = primaryColor, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Hi-Res & Lossless Otomatis", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
+                                Text("FLAC/WAV/ALAC native & Opus/AAC max bitrate tanpa setup", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                            }
+                            Switch(
+                                checked = audioQuality == "high" && audioQualityWifi == "high",
+                                onCheckedChange = { enabled ->
+                                    val target = if (enabled) "high" else "medium"
+                                    onSelectAudioQuality(target)
+                                    onSelectNetworkQuality(target, audioQualityMobile)
+                                    if (enabled && !bitPerfectUsbEnabled) onToggleBitPerfectUsb(true)
                                 },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        onSaveLosslessModuleUrl(urlDraft)
-                                        showLosslessDialog = false
-                                    }) { Text("Simpan", color = primaryColor) }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { showLosslessDialog = false }) { Text("Batal", color = TextInk) }
-                                }
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
                             )
                         }
                     }
@@ -818,14 +798,12 @@ internal fun SettingsScreen(
 
             // 3. Integrations (Discord Soon, ListenBrainz, Last.fm, Listen Together)
             val ltLabel = if (listenRoomCode != null) "${S.listenTogether}: ${listenStatus ?: listenRoomCode}" else S.listenTogether
-            val lbLabel = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "ListenBrainz: Aktif" else "ListenBrainz Scrobbler"
-            val lfmLabel = if (lastFmEnabled && lastFmSessionKey.isNotBlank()) "Last.fm: Aktif" else "Last.fm Scrobbler"
-            var showListenBrainzDialog by remember { mutableStateOf(false) }
-            var showLastFmDialog by remember { mutableStateOf(false) }
+            val scrobbleActive = listenBrainzEnabled || lastFmEnabled
+            val scrobbleLabel = if (scrobbleActive) "Scrobbler: Aktif" else "Scrobbler"
             SettingsGroupHeader(
                 icon = Icons.Default.Hub,
                 title = S.integrationsTitle,
-                subtitle = "$lbLabel \u2022 $ltLabel",
+                subtitle = "$scrobbleLabel \u2022 $ltLabel",
                 expanded = expandedGroup == "integrations",
                 primaryColor = primaryColor,
                 onClick = { expandedGroup = if (expandedGroup == "integrations") "" else "integrations" }
@@ -842,12 +820,25 @@ internal fun SettingsScreen(
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        SettingsFlatRow(Icons.Default.LibraryMusic, lbLabel, primaryColor, onClick = {
-                            showListenBrainzDialog = true
-                        })
-                        SettingsFlatRow(Icons.Default.Radio, lfmLabel, primaryColor, onClick = {
-                            showLastFmDialog = true
-                        })
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Radio, contentDescription = null, tint = primaryColor, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Auto Scrobble (MediaSession)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
+                                Text("Kompatibel otomatis dengan Pano Scrobbler, Last.fm & ListenBrainz tanpa API key", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                            }
+                            Switch(
+                                checked = scrobbleActive,
+                                onCheckedChange = { enabled ->
+                                    onSaveListenBrainz(enabled, listenBrainzToken)
+                                    onSaveLastFm(enabled, lastFmApiKey, lastFmApiSecret, lastFmSessionKey)
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -891,91 +882,6 @@ internal fun SettingsScreen(
                         )
                     }
                 }
-            }
-            if (showLastFmDialog) {
-                var lfmEnabledDraft by remember { mutableStateOf(lastFmEnabled) }
-                var lfmKeyDraft by remember { mutableStateOf(lastFmApiKey) }
-                var lfmSecDraft by remember { mutableStateOf(lastFmApiSecret) }
-                var lfmSkDraft by remember { mutableStateOf(lastFmSessionKey) }
-                AlertDialog(
-                    onDismissRequest = { showLastFmDialog = false },
-                    containerColor = CardDark,
-                    titleContentColor = TextInk,
-                    textContentColor = TextInk,
-                    title = { Text("Last.fm Scrobbling") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = lfmKeyDraft, onValueChange = { lfmKeyDraft = it }, placeholder = { Text("API Key") }, singleLine = true)
-                            OutlinedTextField(value = lfmSecDraft, onValueChange = { lfmSecDraft = it }, placeholder = { Text("API Secret") }, singleLine = true)
-                            OutlinedTextField(value = lfmSkDraft, onValueChange = { lfmSkDraft = it }, placeholder = { Text("Session Key (sk)") }, singleLine = true)
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                Text("Aktifkan Scrobble", modifier = Modifier.weight(1f), fontSize = 14.sp, color = TextInk)
-                                Switch(checked = lfmEnabledDraft, onCheckedChange = { lfmEnabledDraft = it })
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            onSaveLastFm(lfmEnabledDraft, lfmKeyDraft, lfmSecDraft, lfmSkDraft)
-                            showLastFmDialog = false
-                        }) { Text("Simpan", color = primaryColor) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showLastFmDialog = false }) { Text("Batal", color = TextInk) }
-                    }
-                )
-            }
-            if (showListenBrainzDialog) {
-                var lbEnabledDraft by remember { mutableStateOf(listenBrainzEnabled) }
-                var lbTokenDraft by remember { mutableStateOf(listenBrainzToken) }
-                AlertDialog(
-                    onDismissRequest = { showListenBrainzDialog = false },
-                    containerColor = CardDark,
-                    titleContentColor = TextInk,
-                    textContentColor = TextInk,
-                    title = { Text("ListenBrainz Scrobbling") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                "Tempel User Token dari listenbrainz.org/settings untuk mencatat riwayat putar otomatis.",
-                                fontSize = 12.sp,
-                                color = TextInk.copy(alpha = 0.7f)
-                            )
-                            OutlinedTextField(
-                                value = lbTokenDraft,
-                                onValueChange = { lbTokenDraft = it },
-                                placeholder = { Text("User Token...") },
-                                singleLine = true
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "Aktifkan Scrobble",
-                                    modifier = Modifier.weight(1f),
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Switch(
-                                    checked = lbEnabledDraft,
-                                    onCheckedChange = { lbEnabledDraft = it }
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            onSaveListenBrainz(lbEnabledDraft, lbTokenDraft)
-                            showListenBrainzDialog = false
-                        }) { Text("Simpan", color = primaryColor) }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { showListenBrainzDialog = false }
-                        ) { Text("Batal", color = TextInk) }
-                    }
-                )
             }
             HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
 
