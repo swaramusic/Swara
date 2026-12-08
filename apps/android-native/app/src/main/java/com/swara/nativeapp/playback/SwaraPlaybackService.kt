@@ -230,6 +230,9 @@ class SwaraPlaybackService : MediaLibraryService() {
         var automixEnabled: Boolean = false
 
         @Volatile
+        var audioOffloadEnabled: Boolean = false
+
+        @Volatile
         var latestTelemetry: AudioTelemetry = AudioTelemetry()
 
         private val trackMetaMap = ConcurrentHashMap<String, Pair<String, String>>()
@@ -237,6 +240,26 @@ class SwaraPlaybackService : MediaLibraryService() {
 
         fun registerTrackMeta(id: String, title: String, artist: String) {
             if (id.isNotBlank()) trackMetaMap[id] = title to artist
+        }
+
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+        fun applyAudioOffload(enabled: Boolean) {
+            audioOffloadEnabled = enabled
+            val svc = activeService ?: return
+            val exo = svc.player ?: return
+            val mode = if (enabled) {
+                androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+            } else {
+                androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+            }
+            val offloadPrefs = androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                .setAudioOffloadMode(mode)
+                .setIsGaplessSupportRequired(false)
+                .build()
+            exo.trackSelectionParameters = exo.trackSelectionParameters
+                .buildUpon()
+                .setAudioOffloadPreferences(offloadPrefs)
+                .build()
         }
 
         fun applyBitPerfectUsb(enabled: Boolean): Boolean {
@@ -688,7 +711,10 @@ class SwaraPlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-            .apply { skipSilenceEnabled = SwaraPlaybackService.skipSilenceEnabled }
+            .apply {
+                skipSilenceEnabled = SwaraPlaybackService.skipSilenceEnabled
+                if (audioOffloadEnabled) applyAudioOffload(true)
+            }
 
         exo.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {

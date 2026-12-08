@@ -22,6 +22,11 @@ fun SwaraViewModel.setSoundStyle(style: String) {
     controller?.setPlaybackParameters(PlaybackParameters(rate, rate))
     SwaraPlaybackService.applyRoomReverb(rev)
     SwaraPlaybackService.setSpatial8D(style == "8D")
+    prefs.edit()
+        .putString("sound_style", style)
+        .putFloat("playback_speed", rate)
+        .putFloat("playback_pitch", rate)
+        .apply()
     val styleEq =
         when (style) {
             "Lo-fi" -> listOf(4f, 3f, 0f, -2f, -4f)
@@ -40,6 +45,10 @@ fun SwaraViewModel.setSoundStyle(style: String) {
 fun SwaraViewModel.setVinylRate(rate: Float) {
     val r = rate.coerceIn(0.6f, 1.6f)
     controller?.setPlaybackParameters(PlaybackParameters(r, r))
+    prefs.edit().putString(
+        "sound_style",
+        "Custom"
+    ).putFloat("playback_speed", r).putFloat("playback_pitch", r).apply()
     _ui.update { it.copy(soundStyle = "Custom", speed = r, pitch = r) }
 }
 
@@ -57,6 +66,10 @@ fun SwaraViewModel.setPlaybackParams(speed: Float, pitch: Float) {
     val s = speed.coerceIn(0.5f, 2.0f)
     val p = pitch.coerceIn(0.5f, 2.0f)
     controller?.setPlaybackParameters(PlaybackParameters(s, p))
+    prefs.edit().putString(
+        "sound_style",
+        "Custom"
+    ).putFloat("playback_speed", s).putFloat("playback_pitch", p).apply()
     _ui.update { it.copy(soundStyle = "Custom", speed = s, pitch = p) }
 }
 
@@ -165,4 +178,10 @@ fun SwaraViewModel.setSponsorBlock(enabled: Boolean) {
     prefs.edit().putBoolean("sponsor_block", enabled).apply()
     SwaraPlaybackService.sponsorBlockEnabled = enabled
     _ui.update { it.copy(sponsorBlockEnabled = enabled) }
+}
+
+fun SwaraViewModel.setAudioOffload(enabled: Boolean) {
+    prefs.edit().putBoolean("audio_offload", enabled).apply()
+    SwaraPlaybackService.applyAudioOffload(enabled)
+    _ui.update { it.copy(audioOffloadEnabled = enabled) }
 }

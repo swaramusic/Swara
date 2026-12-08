@@ -381,4 +381,30 @@ class SwaraCoreLogicTest {
             )
         )
     }
+
+    @Test
+    fun parseDlnaDeviceXml_andBuildSapisidHash_workCleanly() {
+        val xml = """
+            <root><device>
+              <friendlyName>Living Room TV</friendlyName>
+              <serviceList><service>
+                <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+                <controlURL>/upnp/control/AVTransport1</controlURL>
+              </service></serviceList>
+            </device></root>
+        """.trimIndent()
+        val dev = com.swara.nativeapp.data.SwaraCastManager.parseDeviceXml(
+            xml,
+            "http://192.168.1.50:49152/description.xml"
+        )
+        assertNotNull(dev)
+        assertEquals("Living Room TV", dev!!.name)
+        assertEquals("http://192.168.1.50:49152/upnp/control/AVTransport1", dev.controlUrl)
+
+        val auth = com.swara.nativeapp.data.YouTubeMusicClient()
+            .buildSapisidHash("PREF=1; SAPISID=abc123xyz; SID=foo")
+        assertNotNull(auth)
+        assertTrue(auth!!.startsWith("SAPISIDHASH "))
+        assertTrue(auth.substringAfter("_").length == 40)
+    }
 }

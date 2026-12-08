@@ -29,7 +29,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1124,6 +1126,9 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 losslessModuleUrl = state.losslessModuleUrl,
                                 audioQualityWifi = state.audioQualityWifi,
                                 audioQualityMobile = state.audioQualityMobile,
+                                audioOffloadEnabled = state.audioOffloadEnabled,
+                                ytMusicLoggedIn = state.ytCookie.isNotBlank(),
+                                isSyncingYtLibrary = state.isSyncingYtLibrary,
                                 contentFilterMode = state.contentFilterMode,
                                 filterAiContent = state.filterAiContent,
                                 sleepRemainingSec = state.sleepTimerRemainingSec,
@@ -1149,6 +1154,10 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                         m
                                     )
                                 },
+                                onToggleAudioOffload = { vm.setAudioOffload(it) },
+                                onYtMusicCookieCaptured = { vm.setYtMusicCookie(it) },
+                                onSyncYtMusicLibrary = { vm.syncYtMusicLibrary() },
+                                onLogoutYtMusic = { vm.logoutYtMusic() },
                                 onSelectContentFilter = { vm.setContentFilterMode(it) },
                                 onToggleFilterAiContent = { vm.setFilterAiContent(it) },
                                 onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },
@@ -1515,6 +1524,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                             ) {
                                 val curTrack = state.currentTrack
                                 if (curTrack != null) {
+                                    var miniDragX by remember { mutableFloatStateOf(0f) }
                                     Surface(
                                         color = liquidGlassBg,
                                         shape = RoundedCornerShape(30.dp),
@@ -1522,11 +1532,29 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                             1.2.dp,
                                             liquidGlassBorder
                                         ),
-                                        modifier = Modifier.fillMaxWidth().clip(
-                                            RoundedCornerShape(30.dp)
-                                        ).clickable {
-                                            showFullscreen = true
-                                        }
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .graphicsLayer { translationX = miniDragX }
+                                            .pointerInput(curTrack.id) {
+                                                detectHorizontalDragGestures(
+                                                    onDragEnd = {
+                                                        if (miniDragX < -90f) {
+                                                            vm.playNext()
+                                                        } else if (miniDragX > 90f) {
+                                                            vm.playPrevious()
+                                                        }
+                                                        miniDragX = 0f
+                                                    },
+                                                    onDragCancel = { miniDragX = 0f },
+                                                    onHorizontalDrag = { _, dragAmount ->
+                                                        miniDragX = (miniDragX + dragAmount).coerceIn(-160f, 160f)
+                                                    }
+                                                )
+                                            }
+                                            .clip(RoundedCornerShape(30.dp))
+                                            .clickable {
+                                                showFullscreen = true
+                                            }
                                     ) {
                                         Column {
                                             Row(

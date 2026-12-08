@@ -82,6 +82,9 @@ internal fun SettingsScreen(
     losslessModuleUrl: String = "",
     audioQualityWifi: String = "high",
     audioQualityMobile: String = "medium",
+    audioOffloadEnabled: Boolean = false,
+    ytMusicLoggedIn: Boolean = false,
+    isSyncingYtLibrary: Boolean = false,
     contentFilterMode: String = "all",
     filterAiContent: Boolean = false,
     sleepRemainingSec: Int,
@@ -102,6 +105,10 @@ internal fun SettingsScreen(
     onToggleBitPerfectUsb: (Boolean) -> Unit = {},
     onSaveLosslessModuleUrl: (String) -> Unit = {},
     onSelectNetworkQuality: (String, String) -> Unit = { _, _ -> },
+    onToggleAudioOffload: (Boolean) -> Unit = {},
+    onYtMusicCookieCaptured: (String) -> Unit = {},
+    onSyncYtMusicLibrary: () -> Unit = {},
+    onLogoutYtMusic: () -> Unit = {},
     onSelectContentFilter: (String) -> Unit = {},
     onToggleFilterAiContent: (Boolean) -> Unit = {},
     onExportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
@@ -331,6 +338,39 @@ internal fun SettingsScreen(
                                         onToggleDynamicIsland(checked)
                                     }
                                 },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.BatterySaver,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Hardware Audio Offload",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Serahkan decoding audio ke DSP hardware saat layar mati (hemat baterai)",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = audioOffloadEnabled,
+                                onCheckedChange = onToggleAudioOffload,
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = primaryColor
@@ -892,6 +932,39 @@ internal fun SettingsScreen(
                                 )
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.BatterySaver,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Hardware Audio Offload",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Serahkan decoding audio ke DSP hardware saat layar mati (hemat baterai)",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
+                            }
+                            Switch(
+                                checked = audioOffloadEnabled,
+                                onCheckedChange = onToggleAudioOffload,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -962,6 +1035,75 @@ internal fun SettingsScreen(
                             primaryColor,
                             onClick = onOpenListenTogether
                         )
+                        var showYtLoginDialog by remember { mutableStateOf(false) }
+                        if (!ytMusicLoggedIn) {
+                            SettingsFlatRow(
+                                Icons.Default.AccountCircle,
+                                "Login Akun YouTube Music (Sinkron Library)",
+                                primaryColor,
+                                onClick = { showYtLoginDialog = true }
+                            )
+                        } else {
+                            SettingsFlatRow(
+                                Icons.Default.Sync,
+                                if (isSyncingYtLibrary) {
+                                    "Menyinkronkan YouTube Music..."
+                                } else {
+                                    "Sinkronkan Library & Liked YT Music"
+                                },
+                                primaryColor,
+                                onClick = onSyncYtMusicLibrary
+                            )
+                            SettingsFlatRow(
+                                Icons.Default.Logout,
+                                "Putuskan Akun YouTube Music",
+                                primaryColor,
+                                onClick = onLogoutYtMusic
+                            )
+                        }
+                        if (showYtLoginDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showYtLoginDialog = false },
+                                containerColor = CardDark,
+                                titleContentColor = TextInk,
+                                textContentColor = TextInk,
+                                title = { Text("Login YouTube Music") },
+                                text = {
+                                    androidx.compose.ui.viewinterop.AndroidView(
+                                        factory = { ctx ->
+                                            android.webkit.WebView(ctx).apply {
+                                                settings.javaScriptEnabled = true
+                                                settings.domStorageEnabled = true
+                                                android.webkit.CookieManager.getInstance().setAcceptCookie(
+                                                    true
+                                                )
+                                                webViewClient = object : android.webkit.WebViewClient() {
+                                                    override fun onPageFinished(
+                                                        view: android.webkit.WebView?,
+                                                        url: String?
+                                                    ) {
+                                                        val ck = android.webkit.CookieManager.getInstance()
+                                                            .getCookie("https://music.youtube.com")
+                                                            .orEmpty()
+                                                        if (ck.contains("SAPISID=")) {
+                                                            onYtMusicCookieCaptured(ck)
+                                                            showYtLoginDialog = false
+                                                        }
+                                                    }
+                                                }
+                                                loadUrl("https://music.youtube.com")
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(420.dp)
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { showYtLoginDialog = false }) {
+                                        Text("Tutup", color = primaryColor)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
