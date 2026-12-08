@@ -749,7 +749,7 @@ internal fun SettingsScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Bit-Perfect USB DAC", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                                Text("Output langsung ke USB DAC (Android 14+)", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                                Text("Lewati mixer Android langsung ke USB DAC (Android 14+)", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
                             }
                             Switch(
                                 checked = bitPerfectUsbEnabled,
@@ -777,8 +777,8 @@ internal fun SettingsScreen(
                             Icon(Icons.Default.HighQuality, contentDescription = null, tint = primaryColor, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Hi-Res & Lossless Otomatis", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                                Text("FLAC/WAV/ALAC native & Opus/AAC max bitrate tanpa setup", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                                Text("Kualitas Tertinggi + USB Bit-Perfect", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
+                                Text("YouTube Music maks. Opus/AAC (lossy) • FLAC/WAV lokal & USB DAC lossless", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
                             }
                             Switch(
                                 checked = audioQuality == "high" && audioQualityWifi == "high",

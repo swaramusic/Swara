@@ -708,8 +708,13 @@ internal fun FullscreenPlayerOverlay(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (showNerdsDetail) {
+                                    val tier = when {
+                                        audioTelemetry.isHiRes -> "Hi-Res Lossless"
+                                        audioTelemetry.isLossless -> "Lossless"
+                                        else -> "Lossy Stream"
+                                    }
                                     Text(
-                                        "Source: ${audioTelemetry.sourceLabel} • ${audioTelemetry.channels}ch • ${audioTelemetry.sampleRateHz} Hz",
+                                        "$tier • ${audioTelemetry.sourceLabel} • ${audioTelemetry.channels}ch • ${audioTelemetry.sampleRateHz} Hz",
                                         fontSize = 10.sp,
                                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                         color = primaryColor.copy(alpha = 0.9f)

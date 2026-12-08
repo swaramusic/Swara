@@ -281,32 +281,32 @@
         <error line="696" column="73" source="standard:argument-list-wrapping" />
         <error line="696" column="77" source="standard:argument-list-wrapping" />
         <error line="696" column="78" source="standard:argument-list-wrapping" />
-        <error line="993" column="103" source="standard:argument-list-wrapping" />
-        <error line="993" column="116" source="standard:argument-list-wrapping" />
-        <error line="1002" column="87" source="standard:argument-list-wrapping" />
-        <error line="1002" column="91" source="standard:argument-list-wrapping" />
-        <error line="1003" column="108" source="standard:argument-list-wrapping" />
-        <error line="1003" column="112" source="standard:argument-list-wrapping" />
-        <error line="1003" column="114" source="standard:argument-list-wrapping" />
+        <error line="998" column="103" source="standard:argument-list-wrapping" />
+        <error line="998" column="116" source="standard:argument-list-wrapping" />
+        <error line="1007" column="87" source="standard:argument-list-wrapping" />
+        <error line="1007" column="91" source="standard:argument-list-wrapping" />
         <error line="1008" column="108" source="standard:argument-list-wrapping" />
-        <error line="1008" column="121" source="standard:argument-list-wrapping" />
-        <error line="1093" column="17" source="standard:argument-list-wrapping" />
-        <error line="1093" column="65" source="standard:argument-list-wrapping" />
-        <error line="1093" column="110" source="standard:argument-list-wrapping" />
-        <error line="1093" column="114" source="standard:argument-list-wrapping" />
-        <error line="1093" column="115" source="standard:argument-list-wrapping" />
-        <error line="1094" column="40" source="standard:statement-wrapping" />
-        <error line="1094" column="61" source="standard:statement-wrapping" />
-        <error line="1094" column="84" source="standard:statement-wrapping" />
-        <error line="1125" column="54" source="standard:argument-list-wrapping" />
-        <error line="1125" column="59" source="standard:argument-list-wrapping" />
-        <error line="1125" column="94" source="standard:argument-list-wrapping" />
-        <error line="1125" column="103" source="standard:argument-list-wrapping" />
-        <error line="1157" column="32" source="standard:argument-list-wrapping" />
-        <error line="1157" column="68" source="standard:argument-list-wrapping" />
-        <error line="1157" column="77" source="standard:argument-list-wrapping" />
-        <error line="1157" column="86" source="standard:argument-list-wrapping" />
-        <error line="1157" column="101" source="standard:argument-list-wrapping" />
+        <error line="1008" column="112" source="standard:argument-list-wrapping" />
+        <error line="1008" column="114" source="standard:argument-list-wrapping" />
+        <error line="1013" column="108" source="standard:argument-list-wrapping" />
+        <error line="1013" column="121" source="standard:argument-list-wrapping" />
+        <error line="1098" column="17" source="standard:argument-list-wrapping" />
+        <error line="1098" column="65" source="standard:argument-list-wrapping" />
+        <error line="1098" column="110" source="standard:argument-list-wrapping" />
+        <error line="1098" column="114" source="standard:argument-list-wrapping" />
+        <error line="1098" column="115" source="standard:argument-list-wrapping" />
+        <error line="1099" column="40" source="standard:statement-wrapping" />
+        <error line="1099" column="61" source="standard:statement-wrapping" />
+        <error line="1099" column="84" source="standard:statement-wrapping" />
+        <error line="1130" column="54" source="standard:argument-list-wrapping" />
+        <error line="1130" column="59" source="standard:argument-list-wrapping" />
+        <error line="1130" column="94" source="standard:argument-list-wrapping" />
+        <error line="1130" column="103" source="standard:argument-list-wrapping" />
+        <error line="1162" column="32" source="standard:argument-list-wrapping" />
+        <error line="1162" column="68" source="standard:argument-list-wrapping" />
+        <error line="1162" column="77" source="standard:argument-list-wrapping" />
+        <error line="1162" column="86" source="standard:argument-list-wrapping" />
+        <error line="1162" column="101" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/java/com/swara/nativeapp/ui/screens/SettingsAndPlaylistScreens.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -355,11 +355,11 @@
         <error line="751" column="113" source="standard:argument-list-wrapping" />
         <error line="751" column="128" source="standard:argument-list-wrapping" />
         <error line="752" column="38" source="standard:argument-list-wrapping" />
-        <error line="752" column="82" source="standard:argument-list-wrapping" />
-        <error line="752" column="100" source="standard:argument-list-wrapping" />
-        <error line="752" column="121" source="standard:argument-list-wrapping" />
-        <error line="752" column="133" source="standard:argument-list-wrapping" />
-        <error line="752" column="134" source="standard:argument-list-wrapping" />
+        <error line="752" column="96" source="standard:argument-list-wrapping" />
+        <error line="752" column="114" source="standard:argument-list-wrapping" />
+        <error line="752" column="135" source="standard:argument-list-wrapping" />
+        <error line="752" column="147" source="standard:argument-list-wrapping" />
+        <error line="752" column="148" source="standard:argument-list-wrapping" />
         <error line="757" column="64" source="standard:argument-list-wrapping" />
         <error line="757" column="97" source="standard:argument-list-wrapping" />
         <error line="757" column="129" source="standard:argument-list-wrapping" />
@@ -406,16 +406,16 @@
         <error line="777" column="139" source="standard:argument-list-wrapping" />
         <error line="777" column="140" source="standard:argument-list-wrapping" />
         <error line="780" column="38" source="standard:argument-list-wrapping" />
-        <error line="780" column="68" source="standard:argument-list-wrapping" />
-        <error line="780" column="102" source="standard:argument-list-wrapping" />
-        <error line="780" column="120" source="standard:argument-list-wrapping" />
-        <error line="780" column="135" source="standard:argument-list-wrapping" />
+        <error line="780" column="78" source="standard:argument-list-wrapping" />
+        <error line="780" column="112" source="standard:argument-list-wrapping" />
+        <error line="780" column="130" source="standard:argument-list-wrapping" />
+        <error line="780" column="145" source="standard:argument-list-wrapping" />
         <error line="781" column="38" source="standard:argument-list-wrapping" />
-        <error line="781" column="97" source="standard:argument-list-wrapping" />
-        <error line="781" column="115" source="standard:argument-list-wrapping" />
-        <error line="781" column="136" source="standard:argument-list-wrapping" />
-        <error line="781" column="148" source="standard:argument-list-wrapping" />
-        <error line="781" column="149" source="standard:argument-list-wrapping" />
+        <error line="781" column="114" source="standard:argument-list-wrapping" />
+        <error line="781" column="132" source="standard:argument-list-wrapping" />
+        <error line="781" column="153" source="standard:argument-list-wrapping" />
+        <error line="781" column="165" source="standard:argument-list-wrapping" />
+        <error line="781" column="166" source="standard:argument-list-wrapping" />
         <error line="789" column="97" source="standard:argument-list-wrapping" />
         <error line="789" column="101" source="standard:argument-list-wrapping" />
         <error line="791" column="64" source="standard:argument-list-wrapping" />

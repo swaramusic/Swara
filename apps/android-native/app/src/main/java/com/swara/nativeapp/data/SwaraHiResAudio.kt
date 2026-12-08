@@ -28,8 +28,19 @@ data class AudioTelemetry(
     val isBitPerfectActive: Boolean = false,
     val sourceLabel: String = "YouTube Music"
 ) {
+    val isLossless: Boolean
+        get() = codec.uppercase() in setOf("FLAC", "ALAC", "PCM", "WAV")
+
+    val isHiRes: Boolean
+        get() = isLossless && (bitDepth >= 24 || sampleRateHz > 48000)
+
     fun formatSummary(): String {
         val parts = mutableListOf<String>()
+        if (isHiRes) {
+            parts.add("Hi-Res Lossless")
+        } else if (isLossless) {
+            parts.add("Lossless")
+        }
         if (codec != "--") parts.add(codec)
         if (bitDepth > 0 && sampleRateHz > 0) {
             val khz = if (sampleRateHz % 1000 == 0) {
