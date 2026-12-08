@@ -1,0 +1,58 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    kotlin("jvm") version "2.0.21"
+    kotlin("multiplatform") version "2.0.21" apply false
+    id("org.jetbrains.compose") version "1.7.3"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+    id("org.openjfx.javafxplugin") version "0.1.0"
+}
+
+group = "com.swara.desktop"
+version = "1.0.0"
+
+javafx {
+    version = "21.0.5"
+    modules("javafx.media")
+}
+
+dependencies {
+    implementation(project(":core-model"))
+    implementation(project(":core-lyrics"))
+    implementation(project(":core-domain"))
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation(compose.materialIconsExtended)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    implementation("org.json:json:20240303")
+    implementation("com.github.kwhat:jnativehook:2.2.2")
+    implementation("org.jflac:jflac-codec:1.5.2")
+    implementation("com.google.zxing:core:3.5.3")
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.swara.desktop.MainKt"
+        jvmArgs += listOf("-Xmx512m", "-XX:+UseG1GC")
+        nativeDistributions {
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.AppImage, TargetFormat.Deb)
+            modules("java.sql", "java.naming", "jdk.unsupported", "java.desktop", "jdk.crypto.ec")
+            packageName = "Swara"
+            packageVersion = "1.0.0"
+            description = "Swara Desktop Music Player"
+            vendor = "Swara"
+            windows {
+                menuGroup = "Swara"
+                upgradeUuid = "8f4b2a19-7d3c-4f8e-9c12-6a4b5d8e9012"
+            }
+            macOS {
+                bundleID = "com.swara.desktop"
+            }
+            linux {
+                packageName = "swara-desktop"
+            }
+        }
+    }
+}

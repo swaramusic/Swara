@@ -1031,6 +1031,12 @@ internal fun SettingsScreen(
                             primaryColor,
                             onClick = onOpenListenTogether
                         )
+                        SettingsFlatRow(
+                            Icons.Default.QrCodeScanner,
+                            "Scan QR Sync ke Desktop",
+                            primaryColor,
+                            onClick = { onOpenListenTogether() }
+                        )
                     }
                 }
             }
