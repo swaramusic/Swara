@@ -146,7 +146,9 @@ internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
     val isArtworkAccent = state.accentId == "artwork"
     val accent = BUILTIN_ACCENTS.find { it.id == state.accentId } ?: BUILTIN_ACCENTS.first()
     val primaryColor = when {
-        isArtworkAccent && state.dynamicCoverColorArgb != null -> Color(state.dynamicCoverColorArgb!!)
+        isArtworkAccent && state.dynamicCoverColorArgb != null -> Color(
+            state.dynamicCoverColorArgb!!
+        )
         isCustom -> Color(state.customAccentHex)
         else -> Color(accent.primaryHex)
     }
@@ -1141,7 +1143,12 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 onToggleAutomix = { vm.setAutomix(it) },
                                 onToggleBitPerfectUsb = { vm.setBitPerfectUsb(it) },
                                 onSaveLosslessModuleUrl = { vm.setLosslessModuleUrl(it) },
-                                onSelectNetworkQuality = { w, m -> vm.setNetworkAudioQuality(w, m) },
+                                onSelectNetworkQuality = { w, m ->
+                                    vm.setNetworkAudioQuality(
+                                        w,
+                                        m
+                                    )
+                                },
                                 onSelectContentFilter = { vm.setContentFilterMode(it) },
                                 onToggleFilterAiContent = { vm.setFilterAiContent(it) },
                                 onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },
