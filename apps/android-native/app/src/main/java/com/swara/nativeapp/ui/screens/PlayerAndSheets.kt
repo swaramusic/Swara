@@ -544,12 +544,28 @@ internal fun FullscreenPlayerOverlay(
                                         )
                                     }
                                 } else {
+                                    val breatheScale = if (isPlaying) {
+                                        val inf = rememberInfiniteTransition(label = "coverMotion")
+                                        val s by inf.animateFloat(
+                                            initialValue = 1.0f,
+                                            targetValue = 1.028f,
+                                            animationSpec = infiniteRepeatable(
+                                                animation = tween(3800, easing = FastOutSlowInEasing),
+                                                repeatMode = RepeatMode.Reverse
+                                            ),
+                                            label = "coverScale"
+                                        )
+                                        s
+                                    } else {
+                                        1.0f
+                                    }
                                     AsyncImage(
                                         model = track.artworkUrl,
                                         contentDescription = track.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxSize()
+                                            .graphicsLayer(scaleX = breatheScale, scaleY = breatheScale)
                                             .clip(RoundedCornerShape(24.dp))
                                             .border(
                                                 1.dp,
@@ -965,16 +981,57 @@ internal fun LyricsView(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = line.text,
-                    fontSize = if (isActive) 22.sp else 18.sp,
-                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
-                    color = when {
-                        isActive -> Color.White
-                        lyrics.synced -> Color.White.copy(alpha = 0.42f)
-                        else -> Color.White.copy(alpha = 0.88f)
+                if (isActive && lyrics.synced) {
+                    val nextStartMs = lyrics.lines.getOrNull(idx + 1)?.startMs ?: (line.startMs + 4000L)
+                    val annotated = remember(line, positionMs, nextStartMs) {
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            if (line.words.isNotEmpty()) {
+                                line.words.forEachIndexed { wIdx, word ->
+                                    val activeWord = positionMs >= word.startMs
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(
+                                            color = if (activeWord) Color.White else Color.White.copy(alpha = 0.45f)
+                                        )
+                                    )
+                                    append(word.text)
+                                    pop()
+                                    if (wIdx < line.words.lastIndex) append(" ")
+                                }
+                            } else {
+                                val tokens = line.text.split(" ").filter { it.isNotEmpty() }
+                                val span = (nextStartMs - line.startMs).coerceAtLeast(600L).toFloat()
+                                val frac = ((positionMs - line.startMs).coerceAtLeast(0L) / span).coerceIn(0f, 1f)
+                                val litCount = (frac * tokens.size).toInt().coerceAtLeast(1)
+                                tokens.forEachIndexed { tIdx, token ->
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(
+                                            color = if (tIdx < litCount) Color.White else Color.White.copy(alpha = 0.48f)
+                                        )
+                                    )
+                                    append(token)
+                                    pop()
+                                    if (tIdx < tokens.lastIndex) append(" ")
+                                }
+                            }
+                        }
                     }
-                )
+                    Text(
+                        text = annotated,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                } else {
+                    Text(
+                        text = line.text,
+                        fontSize = if (isActive) 22.sp else 18.sp,
+                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = when {
+                            isActive -> Color.White
+                            lyrics.synced -> Color.White.copy(alpha = 0.42f)
+                            else -> Color.White.copy(alpha = 0.88f)
+                        }
+                    )
+                }
                 if (!roman.isNullOrBlank()) {
                     Text(
                         text = roman,
