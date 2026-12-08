@@ -127,6 +127,13 @@ data class SwaraUiState(
     val filterAiContent: Boolean = false,
     val videoModeEnabled: Boolean = false,
     val videoMaxHeight: Int = 720,
+    val automixEnabled: Boolean = false,
+    val bitPerfectUsbEnabled: Boolean = false,
+    val losslessModuleUrl: String = "",
+    val audioQualityWifi: String = "high",
+    val audioQualityMobile: String = "medium",
+    val dynamicCoverColorArgb: Int? = null,
+    val audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry(),
     val errorMessage: String? = null
 )
 
@@ -240,6 +247,21 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 customEqPresets = com.swara.nativeapp.data.SwaraMediaEnhancements.decodeEqPresets(
                     prefs.getString("custom_eq_presets", "[]") ?: "[]"
                 ),
+                automixEnabled = prefs.getBoolean("automix_enabled", false).also {
+                    SwaraPlaybackService.automixEnabled = it
+                },
+                bitPerfectUsbEnabled = prefs.getBoolean("bit_perfect_usb", false).also {
+                    SwaraPlaybackService.bitPerfectUsbEnabled = it
+                },
+                losslessModuleUrl = (prefs.getString("lossless_module_url", "") ?: "").also {
+                    SwaraPlaybackService.losslessModuleUrl = it
+                },
+                audioQualityWifi = (prefs.getString("audio_quality_wifi", "high") ?: "high").also {
+                    SwaraPlaybackService.audioQualityWifi = it
+                },
+                audioQualityMobile = (prefs.getString("audio_quality_mobile", "medium") ?: "medium").also {
+                    SwaraPlaybackService.audioQualityMobile = it
+                },
                 contentFilterMode = prefs.getString("content_filter_mode", "all") ?: "all",
                 filterAiContent = prefs.getBoolean("filter_ai_content", false),
                 downloadTreeUri = prefs.getString("download_tree_uri", "") ?: ""
@@ -803,6 +825,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
         _ui.update { it.copy(errorMessage = null) }
+        tracks.forEach { SwaraPlaybackService.registerTrackMeta(it.id, it.title, it.artist) }
         val startMs = if (tracks.size == 1) prefs.getLong("resume_pos_${tracks[0].id}", 0L).coerceAtLeast(0L) else 0L
         mc.setMediaItems(tracks.map { it.toMediaItem() }, index, startMs)
         mc.prepare()
@@ -891,6 +914,20 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (current != null && current.id != lastLyricsTrackId) {
             lastLyricsTrackId = current.id
+            if (current.artworkUrl.isNotBlank()) {
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val req = okhttp3.Request.Builder().url(current.artworkUrl).build()
+                    val bmp = runCatching {
+                        dlClient.newCall(req).execute().use { res ->
+                            if (!res.isSuccessful) null else res.body?.byteStream()?.let { android.graphics.BitmapFactory.decodeStream(it) }
+                        }
+                    }.getOrNull()
+                    val dom = bmp?.let { com.swara.nativeapp.data.SwaraHiResAudio.extractDominantColor(it) }
+                    if (dom != null && _ui.value.currentTrack?.id == current.id) {
+                        _ui.update { it.copy(dynamicCoverColorArgb = dom) }
+                    }
+                }
+            }
             val updatedRecent = (
                 listOf(current) + _ui.value.recentTracks.filterNot {
                     it.id == current.id
@@ -934,6 +971,9 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             sleepEndTrackId = null
             _ui.update { it.copy(sleepAtEndOfTrack = false) }
             mc.pause()
+        }
+        if (_ui.value.audioTelemetry != SwaraPlaybackService.latestTelemetry) {
+            _ui.update { it.copy(audioTelemetry = SwaraPlaybackService.latestTelemetry) }
         }
         if (_ui.value.listenIsHost && _ui.value.listenRoomCode != null) {
             broadcastRoomState(current, mc.currentPosition, mc.isPlaying)

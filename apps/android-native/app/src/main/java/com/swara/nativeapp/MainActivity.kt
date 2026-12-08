@@ -143,8 +143,13 @@ class MainActivity : ComponentActivity() {
 internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
     val state by vm.ui.collectAsState()
     val isCustom = state.accentId == "custom"
+    val isArtworkAccent = state.accentId == "artwork"
     val accent = BUILTIN_ACCENTS.find { it.id == state.accentId } ?: BUILTIN_ACCENTS.first()
-    val primaryColor = if (isCustom) Color(state.customAccentHex) else Color(accent.primaryHex)
+    val primaryColor = when {
+        isArtworkAccent && state.dynamicCoverColorArgb != null -> Color(state.dynamicCoverColorArgb!!)
+        isCustom -> Color(state.customAccentHex)
+        else -> Color(accent.primaryHex)
+    }
     val isLight = state.themeMode == "light"
     val bgColor = when (state.themeMode) {
         "light" -> Color(0xFFF2F1E8) // Putih Pasir Hangat
@@ -1112,6 +1117,11 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 lastFmApiSecret = state.lastFmApiSecret,
                                 lastFmSessionKey = state.lastFmSessionKey,
                                 autoDownloadLikedWifi = state.autoDownloadLikedWifi,
+                                automixEnabled = state.automixEnabled,
+                                bitPerfectUsbEnabled = state.bitPerfectUsbEnabled,
+                                losslessModuleUrl = state.losslessModuleUrl,
+                                audioQualityWifi = state.audioQualityWifi,
+                                audioQualityMobile = state.audioQualityMobile,
                                 contentFilterMode = state.contentFilterMode,
                                 filterAiContent = state.filterAiContent,
                                 sleepRemainingSec = state.sleepTimerRemainingSec,
@@ -1128,6 +1138,10 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 onSaveListenBrainz = { en, tok -> vm.setListenBrainz(en, tok) },
                                 onSaveLastFm = { en, k, s, sk -> vm.setLastFm(en, k, s, sk) },
                                 onToggleAutoDownloadLikedWifi = { vm.setAutoDownloadLikedWifi(it) },
+                                onToggleAutomix = { vm.setAutomix(it) },
+                                onToggleBitPerfectUsb = { vm.setBitPerfectUsb(it) },
+                                onSaveLosslessModuleUrl = { vm.setLosslessModuleUrl(it) },
+                                onSelectNetworkQuality = { w, m -> vm.setNetworkAudioQuality(w, m) },
                                 onSelectContentFilter = { vm.setContentFilterMode(it) },
                                 onToggleFilterAiContent = { vm.setFilterAiContent(it) },
                                 onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },
@@ -2299,7 +2313,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         playerController = vm.mediaController,
                         onToggleVideoMode = { vm.setVideoMode(it) },
                         onSelectVideoHeight = { vm.setVideoMaxHeight(it) },
-                        onMoveQueueItem = { from, to -> vm.moveQueueItem(from, to) }
+                        onMoveQueueItem = { from, to -> vm.moveQueueItem(from, to) },
+                        audioTelemetry = state.audioTelemetry
                     )
                 }
             }

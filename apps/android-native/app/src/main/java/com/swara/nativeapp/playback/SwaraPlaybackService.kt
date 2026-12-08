@@ -51,8 +51,10 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.swara.nativeapp.MainActivity
+import com.swara.nativeapp.data.AudioTelemetry
 import com.swara.nativeapp.data.SponsorSegment
 import com.swara.nativeapp.data.SwaraDatabaseHelper
+import com.swara.nativeapp.data.SwaraHiResAudio
 import com.swara.nativeapp.data.SwaraMediaEnhancements
 import com.swara.nativeapp.data.YouTubeMusicClient
 import com.swara.nativeapp.model.Track
@@ -211,6 +213,37 @@ class SwaraPlaybackService : MediaLibraryService() {
 
         @Volatile
         var lastFmSessionKey: String = ""
+
+        @Volatile
+        var losslessModuleUrl: String = ""
+
+        @Volatile
+        var audioQualityWifi: String = "high"
+
+        @Volatile
+        var audioQualityMobile: String = "medium"
+
+        @Volatile
+        var bitPerfectUsbEnabled: Boolean = false
+
+        @Volatile
+        var automixEnabled: Boolean = false
+
+        @Volatile
+        var latestTelemetry: AudioTelemetry = AudioTelemetry()
+
+        private val trackMetaMap = ConcurrentHashMap<String, Pair<String, String>>()
+        private val activeSourceMap = ConcurrentHashMap<String, String>()
+
+        fun registerTrackMeta(id: String, title: String, artist: String) {
+            if (id.isNotBlank()) trackMetaMap[id] = title to artist
+        }
+
+        fun applyBitPerfectUsb(enabled: Boolean): Boolean {
+            bitPerfectUsbEnabled = enabled
+            val svc = activeService ?: return false
+            return SwaraHiResAudio.applyBitPerfectUsbOutput(svc.applicationContext, enabled)
+        }
 
         private var listenWakeLock: android.os.PowerManager.WakeLock? = null
 
@@ -442,16 +475,15 @@ class SwaraPlaybackService : MediaLibraryService() {
                 val fadeMs = crossfadeSeconds * 1000L
                 if (fadeMs > 0L && dur > fadeMs * 2 && pos >= 0L) {
                     val remain = dur - pos
-                    val vol = when {
-                        remain in 1L..fadeMs -> (remain.toFloat() / fadeMs.toFloat()).coerceIn(
-                            0.12f,
-                            1f
-                        )
-                        pos < fadeMs -> (0.15f + 0.85f * (pos.toFloat() / fadeMs.toFloat())).coerceIn(
-                            0.15f,
-                            1f
-                        )
+                    val rawFrac = when {
+                        remain in 1L..fadeMs -> (remain.toFloat() / fadeMs.toFloat()).coerceIn(0.08f, 1f)
+                        pos < fadeMs -> (0.12f + 0.88f * (pos.toFloat() / fadeMs.toFloat())).coerceIn(0.12f, 1f)
                         else -> 1f
+                    }
+                    val vol = if (automixEnabled && rawFrac < 1f) {
+                        kotlin.math.sin(rawFrac * kotlin.math.PI / 2.0).toFloat().coerceIn(0.08f, 1f)
+                    } else {
+                        rawFrac
                     }
                     val targetVol = (vol * userVolume).coerceIn(0f, 1f)
                     if (kotlin.math.abs(exo.volume - targetVol) > 0.02f) exo.volume = targetVol
@@ -543,11 +575,21 @@ class SwaraPlaybackService : MediaLibraryService() {
             if (spec.uri.scheme != SCHEME) return@Factory spec
             val videoId = spec.uri.host.orEmpty()
             localTrackUris[videoId]?.let { localUri ->
+                activeSourceMap[videoId] = "Local Lossless"
                 return@Factory spec.withUri(Uri.parse(localUri))
             }
             if (!safeIdRegex.matches(videoId)) {
                 throw IOException("ID trek tidak valid")
             }
+            val effectiveQuality = runCatching {
+                val cm = getSystemService(CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                if (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                    audioQualityWifi
+                } else {
+                    audioQualityMobile
+                }
+            }.getOrDefault(audioQuality)
             if (videoModeEnabled) {
                 val url = streamCache[videoId] ?: runBlocking {
                     yt.resolveVideoUrl(videoId, maxHeight = videoMaxHeight)
@@ -572,11 +614,24 @@ class SwaraPlaybackService : MediaLibraryService() {
                 cachedFile.setLastModified(System.currentTimeMillis())
                 return@Factory spec.withUri(Uri.fromFile(cachedFile))
             }
-            val url = streamCache[videoId] ?: runBlocking {
-                yt.resolveAudioUrl(videoId, quality = audioQuality)
-            }
-                .getOrElse { throw IOException(it.message ?: "Audio tidak tersedia", it) }
-                .also { streamCache[videoId] = it }
+            val cachedUrl = streamCache[videoId]
+            val url = cachedUrl ?: run {
+                val modUrl = losslessModuleUrl
+                val meta = trackMetaMap[videoId]
+                val hiRes = if (modUrl.isNotBlank() && meta != null) {
+                    SwaraHiResAudio.resolveLosslessStreamUrl(modUrl, meta.first, meta.second)
+                } else {
+                    null
+                }
+                if (!hiRes.isNullOrBlank()) {
+                    activeSourceMap[videoId] = "Lossless Module"
+                    hiRes
+                } else {
+                    activeSourceMap[videoId] = "YouTube Music"
+                    runBlocking { yt.resolveAudioUrl(videoId, quality = effectiveQuality) }
+                        .getOrElse { throw IOException(it.message ?: "Audio tidak tersedia", it) }
+                }
+            }.also { streamCache[videoId] = it }
             if (songCacheEnabled && !cachedFile.exists()) {
                 cacheExecutor.execute {
                     runCatching {
@@ -615,6 +670,18 @@ class SwaraPlaybackService : MediaLibraryService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 initEqualizer(audioSessionId)
                 if (audioNormalizationEnabled) applyLoudnessNormalization(true)
+                if (bitPerfectUsbEnabled) applyBitPerfectUsb(true)
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val vid = exo.currentMediaItem?.mediaId.orEmpty()
+                val src = activeSourceMap[vid] ?: if (vid.startsWith("loc_")) "Local Lossless" else "YouTube Music"
+                latestTelemetry = SwaraHiResAudio.buildTelemetry(
+                    applicationContext,
+                    exo.audioFormat,
+                    bitPerfectUsbEnabled,
+                    src
+                )
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {

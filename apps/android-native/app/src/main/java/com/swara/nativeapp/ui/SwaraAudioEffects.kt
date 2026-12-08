@@ -104,10 +104,40 @@ fun SwaraViewModel.setEqBand(index: Int, gainDb: Float) {
 }
 
 fun SwaraViewModel.setCrossfadeSeconds(seconds: Int) {
-    val s = seconds.coerceIn(0, 10)
+    val s = seconds.coerceIn(0, 12)
     prefs.edit().putInt("crossfade_sec", s).apply()
     SwaraPlaybackService.crossfadeSeconds = s
     _ui.update { it.copy(crossfadeSeconds = s) }
+}
+
+fun SwaraViewModel.setAutomix(enabled: Boolean) {
+    prefs.edit().putBoolean("automix_enabled", enabled).apply()
+    SwaraPlaybackService.automixEnabled = enabled
+    _ui.update { it.copy(automixEnabled = enabled) }
+}
+
+fun SwaraViewModel.setBitPerfectUsb(enabled: Boolean) {
+    prefs.edit().putBoolean("bit_perfect_usb", enabled).apply()
+    SwaraPlaybackService.applyBitPerfectUsb(enabled)
+    _ui.update { it.copy(bitPerfectUsbEnabled = enabled) }
+}
+
+fun SwaraViewModel.setLosslessModuleUrl(url: String) {
+    val clean = url.trim()
+    prefs.edit().putString("lossless_module_url", clean).apply()
+    SwaraPlaybackService.losslessModuleUrl = clean
+    SwaraPlaybackService.clearStreamCache()
+    _ui.update { it.copy(losslessModuleUrl = clean) }
+}
+
+fun SwaraViewModel.setNetworkAudioQuality(wifiQuality: String, mobileQuality: String) {
+    prefs.edit()
+        .putString("audio_quality_wifi", wifiQuality)
+        .putString("audio_quality_mobile", mobileQuality)
+        .apply()
+    SwaraPlaybackService.audioQualityWifi = wifiQuality
+    SwaraPlaybackService.audioQualityMobile = mobileQuality
+    _ui.update { it.copy(audioQualityWifi = wifiQuality, audioQualityMobile = mobileQuality) }
 }
 
 fun SwaraViewModel.setSkipSilence(enabled: Boolean) {

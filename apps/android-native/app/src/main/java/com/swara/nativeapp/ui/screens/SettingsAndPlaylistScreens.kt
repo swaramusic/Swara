@@ -77,6 +77,11 @@ internal fun SettingsScreen(
     lastFmApiSecret: String = "",
     lastFmSessionKey: String = "",
     autoDownloadLikedWifi: Boolean = false,
+    automixEnabled: Boolean = false,
+    bitPerfectUsbEnabled: Boolean = false,
+    losslessModuleUrl: String = "",
+    audioQualityWifi: String = "high",
+    audioQualityMobile: String = "medium",
     contentFilterMode: String = "all",
     filterAiContent: Boolean = false,
     sleepRemainingSec: Int,
@@ -93,6 +98,10 @@ internal fun SettingsScreen(
     onSaveListenBrainz: (Boolean, String) -> Unit = { _, _ -> },
     onSaveLastFm: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> },
     onToggleAutoDownloadLikedWifi: (Boolean) -> Unit = {},
+    onToggleAutomix: (Boolean) -> Unit = {},
+    onToggleBitPerfectUsb: (Boolean) -> Unit = {},
+    onSaveLosslessModuleUrl: (String) -> Unit = {},
+    onSelectNetworkQuality: (String, String) -> Unit = { _, _ -> },
     onSelectContentFilter: (String) -> Unit = {},
     onToggleFilterAiContent: (Boolean) -> Unit = {},
     onExportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
@@ -231,6 +240,22 @@ internal fun SettingsScreen(
                                             horizontal = 14.dp,
                                             vertical = 7.dp
                                         )
+                                    )
+                                }
+                            }
+                            item {
+                                val selected = accentId == "artwork"
+                                Surface(
+                                    color = if (selected) primaryColor else TextInk.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelectAccent("artwork") }
+                                ) {
+                                    Text(
+                                        "Dynamic Cover",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else TextInk,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                     )
                                 }
                             }
@@ -396,7 +421,8 @@ internal fun SettingsScreen(
                                 2 to "2s",
                                 4 to "4s",
                                 6 to "6s",
-                                10 to "10s"
+                                10 to "10s",
+                                12 to "12s"
                             ).forEach { (sec, lbl) ->
                                 val sel = crossfadeSeconds == sec
                                 Surface(
@@ -697,6 +723,92 @@ internal fun SettingsScreen(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = primaryColor
                                 )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Automix Crossfade", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
+                                Text("Kurva transisi equal-power ala DJ", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                            }
+                            Switch(
+                                checked = automixEnabled,
+                                onCheckedChange = onToggleAutomix,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Usb, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Bit-Perfect USB DAC", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
+                                Text("Output langsung ke USB DAC (Android 14+)", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                            }
+                            Switch(
+                                checked = bitPerfectUsbEnabled,
+                                onCheckedChange = onToggleBitPerfectUsb,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                            )
+                        }
+                        Text("Kualitas Mobile Data: ${audioQualityMobile.uppercase()}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextInk.copy(alpha = 0.72f))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("high" to "Best", "medium" to "Normal", "low" to "Saver").forEach { (id, lbl) ->
+                                val sel = audioQualityMobile == id
+                                Surface(
+                                    color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable { onSelectNetworkQuality(audioQualityWifi, id) }
+                                ) {
+                                    Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) Color.White else TextInk, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 7.dp))
+                                }
+                            }
+                        }
+                        var showLosslessDialog by remember { mutableStateOf(false) }
+                        val modSub = if (losslessModuleUrl.isNotBlank()) "Lossless Module: Aktif" else "Lossless Module (FLAC/ALAC)"
+                        SettingsFlatRow(Icons.Default.HighQuality, modSub, primaryColor, onClick = { showLosslessDialog = true })
+                        if (showLosslessDialog) {
+                            var urlDraft by remember { mutableStateOf(losslessModuleUrl) }
+                            var testMsg by remember { mutableStateOf<String?>(null) }
+                            val modScope = rememberCoroutineScope()
+                            AlertDialog(
+                                onDismissRequest = { showLosslessDialog = false },
+                                containerColor = CardDark,
+                                titleContentColor = TextInk,
+                                textContentColor = TextInk,
+                                title = { Text("Lossless / Hi-Res Module") },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("URL endpoint modul FLAC/ALAC eksternal (fallback otomatis ke YouTube Music bila kosong/gagal).", fontSize = 12.sp, color = TextInk.copy(alpha = 0.7f))
+                                        OutlinedTextField(value = urlDraft, onValueChange = { urlDraft = it }, placeholder = { Text("https://...") }, singleLine = true)
+                                        OutlinedButton(
+                                            onClick = {
+                                                testMsg = "Menguji..."
+                                                modScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                                    val r = com.swara.nativeapp.data.SwaraHiResAudio.testLosslessModule(urlDraft)
+                                                    testMsg = r.getOrElse { "Gagal: ${it.message ?: "Error"}" }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Test Koneksi", color = primaryColor) }
+                                        if (testMsg != null) Text(testMsg!!, fontSize = 12.sp, color = primaryColor)
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        onSaveLosslessModuleUrl(urlDraft)
+                                        showLosslessDialog = false
+                                    }) { Text("Simpan", color = primaryColor) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showLosslessDialog = false }) { Text("Batal", color = TextInk) }
+                                }
                             )
                         }
                     }
