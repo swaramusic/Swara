@@ -322,5 +322,22 @@ class SwaraCoreLogicTest {
         assertEquals(1, decodedPresets.size)
         assertEquals("Warm", decodedPresets[0].name)
         assertEquals(listOf(2f, 1f, 0f, -1f, -2f), decodedPresets[0].bandsDb)
+
+        val hiResUrl = com.swara.nativeapp.data.SwaraHiResAudio.parseLosslessModuleResponse(
+            """{"url":"https://flac.example.com/track.flac"}"""
+        )
+        assertEquals("https://flac.example.com/track.flac", hiResUrl)
+        assertEquals("FLAC", com.swara.nativeapp.data.SwaraHiResAudio.codecFromMime("audio/flac"))
+        val telem = com.swara.nativeapp.data.AudioTelemetry(
+            codec = "FLAC",
+            bitrateKbps = 1411,
+            sampleRateHz = 96000,
+            bitDepth = 24,
+            outputDevice = "USB DAC",
+            isBitPerfectActive = true
+        )
+        assertTrue(telem.formatSummary().contains("FLAC"))
+        assertTrue(telem.formatSummary().contains("24-bit / 96 kHz"))
+        assertTrue(telem.formatSummary().contains("USB DAC (Bit-Perfect)"))
     }
 }

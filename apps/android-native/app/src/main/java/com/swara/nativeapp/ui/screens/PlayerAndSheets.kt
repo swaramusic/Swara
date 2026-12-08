@@ -255,6 +255,7 @@ internal fun FullscreenPlayerOverlay(
     onToggleVideoMode: (Boolean) -> Unit = {},
     onSelectVideoHeight: (Int) -> Unit = {},
     onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
+    audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry()
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var isVinylMode by remember { mutableStateOf(false) }
@@ -668,6 +669,39 @@ internal fun FullscreenPlayerOverlay(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    var showNerdsDetail by remember { mutableStateOf(false) }
+                    val specSummary = audioTelemetry.formatSummary()
+                    if (specSummary.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            color = glassBg,
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { showNerdsDetail = !showNerdsDetail }
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    specSummary,
+                                    fontSize = 10.sp,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (showNerdsDetail) {
+                                    Text(
+                                        "Source: ${audioTelemetry.sourceLabel} • ${audioTelemetry.channels}ch • ${audioTelemetry.sampleRateHz} Hz",
+                                        fontSize = 10.sp,
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                        color = primaryColor.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Column {
