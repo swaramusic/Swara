@@ -82,13 +82,19 @@ fun SwaraViewModel.saveCustomEqPreset(name: String) {
         bandsDb = _ui.value.eqBands.toList()
     )
     val next = _ui.value.customEqPresets + preset
-    prefs.edit().putString("custom_eq_presets", com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)).apply()
+    prefs.edit().putString(
+        "custom_eq_presets",
+        com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)
+    ).apply()
     _ui.update { it.copy(customEqPresets = next, activeEqId = preset.id) }
 }
 
 fun SwaraViewModel.deleteCustomEqPreset(id: String) {
     val next = _ui.value.customEqPresets.filterNot { it.id == id }
-    prefs.edit().putString("custom_eq_presets", com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)).apply()
+    prefs.edit().putString(
+        "custom_eq_presets",
+        com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)
+    ).apply()
     _ui.update { st ->
         st.copy(
             customEqPresets = next,
@@ -114,6 +120,9 @@ fun SwaraViewModel.setAutomix(enabled: Boolean) {
     prefs.edit().putBoolean("automix_enabled", enabled).apply()
     SwaraPlaybackService.automixEnabled = enabled
     _ui.update { it.copy(automixEnabled = enabled) }
+    if (enabled && _ui.value.crossfadeSeconds == 0) {
+        setCrossfadeSeconds(4)
+    }
 }
 
 fun SwaraViewModel.setBitPerfectUsb(enabled: Boolean) {

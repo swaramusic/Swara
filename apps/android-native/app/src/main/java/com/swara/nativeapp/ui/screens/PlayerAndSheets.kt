@@ -336,9 +336,19 @@ internal fun FullscreenPlayerOverlay(
                         shape = CircleShape,
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (videoModeEnabled) Color.White.copy(alpha = 0.72f) else glassBorder.let { Color.White.copy(alpha = 0.18f) }
+                            if (videoModeEnabled) {
+                                Color.White.copy(
+                                    alpha = 0.72f
+                                )
+                            } else {
+                                glassBorder.let {
+                                    Color.White.copy(alpha = 0.18f)
+                                }
+                            }
                         ),
-                        modifier = Modifier.size(42.dp).clip(CircleShape).clickable { onToggleVideoMode(!videoModeEnabled) }
+                        modifier = Modifier.size(
+                            42.dp
+                        ).clip(CircleShape).clickable { onToggleVideoMode(!videoModeEnabled) }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -476,105 +486,123 @@ internal fun FullscreenPlayerOverlay(
                                             Surface(
                                                 color = if (sel) primaryColor else glassBg,
                                                 shape = RoundedCornerShape(50),
-                                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelectVideoHeight(h) }
+                                                modifier = Modifier.clip(
+                                                    RoundedCornerShape(50)
+                                                ).clickable { onSelectVideoHeight(h) }
                                             ) {
-                                                Text("${h}p", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                                Text(
+                                                    "${h}p",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(
+                                                        horizontal = 10.dp,
+                                                        vertical = 4.dp
+                                                    )
+                                                )
                                             }
                                         }
                                     }
                                 }
                             } else {
-                            val coverInteraction =
-                                remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.76f)
-                                    .aspectRatio(1f)
-                                    .clickable(
-                                        interactionSource = coverInteraction,
-                                        indication = null
-                                    ) { isVinylMode = !isVinylMode },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isVinylMode) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer { rotationZ = vinylRotation.value % 360f }
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF101218)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            val r = size.minDimension / 2f
-                                            listOf(0.94f, 0.84f, 0.74f, 0.64f).forEach { frac ->
-                                                drawCircle(
-                                                    color = Color.White.copy(alpha = 0.08f),
-                                                    radius = r * frac,
-                                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                                        width = 1.5f
+                                val coverInteraction =
+                                    remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.76f)
+                                        .aspectRatio(1f)
+                                        .clickable(
+                                            interactionSource = coverInteraction,
+                                            indication = null
+                                        ) { isVinylMode = !isVinylMode },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isVinylMode) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer { rotationZ = vinylRotation.value % 360f }
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF101218)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                val r = size.minDimension / 2f
+                                                listOf(0.94f, 0.84f, 0.74f, 0.64f).forEach { frac ->
+                                                    drawCircle(
+                                                        color = Color.White.copy(alpha = 0.08f),
+                                                        radius = r * frac,
+                                                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                                            width = 1.5f
+                                                        )
                                                     )
-                                                )
+                                                }
                                             }
+                                            AsyncImage(
+                                                model = track.artworkUrl,
+                                                contentDescription = track.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(
+                                                    0.54f
+                                                ).clip(
+                                                    CircleShape
+                                                ).border(
+                                                    2.dp,
+                                                    Color.White.copy(alpha = 0.18f),
+                                                    CircleShape
+                                                )
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape)
+                                                    .background(BgDark)
+                                                    .border(
+                                                        2.dp,
+                                                        Color.White.copy(alpha = 0.35f),
+                                                        CircleShape
+                                                    )
+                                            )
+                                        }
+                                    } else {
+                                        val breatheScale = if (isPlaying) {
+                                            val inf =
+                                                rememberInfiniteTransition(label = "coverMotion")
+                                            val s by inf.animateFloat(
+                                                initialValue = 1.0f,
+                                                targetValue = 1.028f,
+                                                animationSpec = infiniteRepeatable(
+                                                    animation = tween(
+                                                        3800,
+                                                        easing = FastOutSlowInEasing
+                                                    ),
+                                                    repeatMode = RepeatMode.Reverse
+                                                ),
+                                                label = "coverScale"
+                                            )
+                                            s
+                                        } else {
+                                            1.0f
                                         }
                                         AsyncImage(
                                             model = track.artworkUrl,
                                             contentDescription = track.title,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(
-                                                0.54f
-                                            ).clip(
-                                                CircleShape
-                                            ).border(
-                                                2.dp,
-                                                Color.White.copy(alpha = 0.18f),
-                                                CircleShape
-                                            )
-                                        )
-                                        Box(
                                             modifier = Modifier
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(BgDark)
+                                                .fillMaxSize()
+                                                .graphicsLayer(
+                                                    scaleX = breatheScale,
+                                                    scaleY = breatheScale
+                                                )
+                                                .clip(RoundedCornerShape(24.dp))
                                                 .border(
-                                                    2.dp,
-                                                    Color.White.copy(alpha = 0.35f),
-                                                    CircleShape
+                                                    1.dp,
+                                                    Color.White.copy(alpha = 0.12f),
+                                                    RoundedCornerShape(24.dp)
                                                 )
                                         )
                                     }
-                                } else {
-                                    val breatheScale = if (isPlaying) {
-                                        val inf = rememberInfiniteTransition(label = "coverMotion")
-                                        val s by inf.animateFloat(
-                                            initialValue = 1.0f,
-                                            targetValue = 1.028f,
-                                            animationSpec = infiniteRepeatable(
-                                                animation = tween(3800, easing = FastOutSlowInEasing),
-                                                repeatMode = RepeatMode.Reverse
-                                            ),
-                                            label = "coverScale"
-                                        )
-                                        s
-                                    } else {
-                                        1.0f
-                                    }
-                                    AsyncImage(
-                                        model = track.artworkUrl,
-                                        contentDescription = track.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer(scaleX = breatheScale, scaleY = breatheScale)
-                                            .clip(RoundedCornerShape(24.dp))
-                                            .border(
-                                                1.dp,
-                                                Color.White.copy(alpha = 0.12f),
-                                                RoundedCornerShape(24.dp)
-                                            )
-                                    )
                                 }
-                            }
                             }
                         }
                         PlayerTab.LYRICS -> {
@@ -634,13 +662,29 @@ internal fun FullscreenPlayerOverlay(
                                             )
                                         }
                                         if (idx > 0 && idx != currentIndex && idx - 1 != currentIndex) {
-                                            IconButton(onClick = { onMoveQueueItem(idx, idx - 1) }, modifier = Modifier.size(30.dp)) {
-                                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Naik", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                            IconButton(
+                                                onClick = { onMoveQueueItem(idx, idx - 1) },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.KeyboardArrowUp,
+                                                    contentDescription = "Naik",
+                                                    tint = Color.White.copy(alpha = 0.6f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
                                         }
                                         if (idx < queue.lastIndex && idx != currentIndex && idx + 1 != currentIndex) {
-                                            IconButton(onClick = { onMoveQueueItem(idx, idx + 1) }, modifier = Modifier.size(30.dp)) {
-                                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Turun", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                            IconButton(
+                                                onClick = { onMoveQueueItem(idx, idx + 1) },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.KeyboardArrowDown,
+                                                    contentDescription = "Turun",
+                                                    tint = Color.White.copy(alpha = 0.6f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
                                         }
                                         if (!isCur) {
@@ -692,8 +736,13 @@ internal fun FullscreenPlayerOverlay(
                         Surface(
                             color = glassBg,
                             shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { showNerdsDetail = !showNerdsDetail }
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.5.dp,
+                                Color.White.copy(alpha = 0.12f)
+                            ),
+                            modifier = Modifier.clip(
+                                RoundedCornerShape(8.dp)
+                            ).clickable { showNerdsDetail = !showNerdsDetail }
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -995,7 +1044,13 @@ internal fun LyricsView(
                                     val activeWord = positionMs >= word.startMs
                                     pushStyle(
                                         androidx.compose.ui.text.SpanStyle(
-                                            color = if (activeWord) Color.White else Color.White.copy(alpha = 0.45f)
+                                            color = if (activeWord) {
+                                                Color.White
+                                            } else {
+                                                Color.White.copy(
+                                                    alpha = 0.45f
+                                                )
+                                            }
                                         )
                                     )
                                     append(word.text)
@@ -1004,13 +1059,24 @@ internal fun LyricsView(
                                 }
                             } else {
                                 val tokens = line.text.split(" ").filter { it.isNotEmpty() }
-                                val span = (nextStartMs - line.startMs).coerceAtLeast(600L).toFloat()
-                                val frac = ((positionMs - line.startMs).coerceAtLeast(0L) / span).coerceIn(0f, 1f)
+                                val span = (nextStartMs - line.startMs).coerceAtLeast(
+                                    600L
+                                ).toFloat()
+                                val frac = ((positionMs - line.startMs).coerceAtLeast(0L) / span).coerceIn(
+                                    0f,
+                                    1f
+                                )
                                 val litCount = (frac * tokens.size).toInt().coerceAtLeast(1)
                                 tokens.forEachIndexed { tIdx, token ->
                                     pushStyle(
                                         androidx.compose.ui.text.SpanStyle(
-                                            color = if (tIdx < litCount) Color.White else Color.White.copy(alpha = 0.48f)
+                                            color = if (tIdx < litCount) {
+                                                Color.White
+                                            } else {
+                                                Color.White.copy(
+                                                    alpha = 0.48f
+                                                )
+                                            }
                                         )
                                     )
                                     append(token)
@@ -1095,8 +1161,14 @@ internal fun EqualizerSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Equalizer Native Android", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { presetNameDraft = ""; showSaveDialog = true }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(onClick = {
+                    presetNameDraft = ""
+                    showSaveDialog = true
+                }) {
                     Text("+ Simpan Preset", fontSize = 12.sp, color = primaryColor)
                 }
                 Text(
@@ -1127,7 +1199,9 @@ internal fun EqualizerSheetContent(
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Hapus preset",
-                            modifier = Modifier.size(14.dp).clickable { onDeleteCustomPreset(preset.id) }
+                            modifier = Modifier.size(
+                                14.dp
+                            ).clickable { onDeleteCustomPreset(preset.id) }
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -1159,7 +1233,9 @@ internal fun EqualizerSheetContent(
                     }) { Text("Simpan", color = primaryColor) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showSaveDialog = false }) { Text("Batal", color = TextInk) }
+                    TextButton(
+                        onClick = { showSaveDialog = false }
+                    ) { Text("Batal", color = TextInk) }
                 }
             )
         }

@@ -915,7 +915,11 @@ class YouTubeMusicClient {
                     null
                 } else {
                     com.swara.nativeapp.model.LyricWord(
-                        startMs = parseLrcTimestamp(wm.groupValues[1], wm.groupValues[2], wm.groupValues[3]),
+                        startMs = parseLrcTimestamp(
+                            wm.groupValues[1],
+                            wm.groupValues[2],
+                            wm.groupValues[3]
+                        ),
                         text = wText
                     )
                 }
@@ -1133,11 +1137,13 @@ class YouTubeMusicClient {
         videoId: String,
         maxHeight: Int = 720,
         hl: String = "id",
-        gl: String = "ID",
+        gl: String = "ID"
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             initNewPipeIfNeeded()
-            val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            val extractor = ServiceList.YouTube.getStreamExtractor(
+                "https://www.youtube.com/watch?v=$videoId"
+            )
             extractor.fetchPage()
             val muxed = extractor.videoStreams.filter { !it.isVideoOnly && !it.content.isNullOrBlank() }
             val chosen = muxed.filter { it.height <= maxHeight }.maxByOrNull { it.height }

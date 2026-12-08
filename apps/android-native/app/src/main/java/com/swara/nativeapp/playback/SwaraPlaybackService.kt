@@ -251,7 +251,9 @@ class SwaraPlaybackService : MediaLibraryService() {
             val svc = activeService ?: return
             if (active) {
                 if (listenWakeLock == null) {
-                    val pm = svc.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                    val pm = svc.getSystemService(
+                        android.content.Context.POWER_SERVICE
+                    ) as? android.os.PowerManager
                     listenWakeLock = pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Swara::ListenTogether")
                 }
                 if (listenWakeLock?.isHeld == false) {
@@ -476,12 +478,20 @@ class SwaraPlaybackService : MediaLibraryService() {
                 if (fadeMs > 0L && dur > fadeMs * 2 && pos >= 0L) {
                     val remain = dur - pos
                     val rawFrac = when {
-                        remain in 1L..fadeMs -> (remain.toFloat() / fadeMs.toFloat()).coerceIn(0.08f, 1f)
-                        pos < fadeMs -> (0.12f + 0.88f * (pos.toFloat() / fadeMs.toFloat())).coerceIn(0.12f, 1f)
+                        remain in 1L..fadeMs -> (remain.toFloat() / fadeMs.toFloat()).coerceIn(
+                            0.08f,
+                            1f
+                        )
+                        pos < fadeMs -> (0.12f + 0.88f * (pos.toFloat() / fadeMs.toFloat())).coerceIn(
+                            0.12f,
+                            1f
+                        )
                         else -> 1f
                     }
                     val vol = if (automixEnabled && rawFrac < 1f) {
-                        kotlin.math.sin(rawFrac * kotlin.math.PI / 2.0).toFloat().coerceIn(0.08f, 1f)
+                        kotlin.math.sin(
+                            rawFrac * kotlin.math.PI / 2.0
+                        ).toFloat().coerceIn(0.08f, 1f)
                     } else {
                         rawFrac
                     }
@@ -513,8 +523,22 @@ class SwaraPlaybackService : MediaLibraryService() {
                         val lfmSec = lastFmApiSecret
                         val lfmSk = lastFmSessionKey
                         cacheExecutor.execute {
-                            if (lbOn) SwaraMediaEnhancements.submitListenBrainz(lbTok, tr, isPlayingNow = false)
-                            if (lfmOn) SwaraMediaEnhancements.submitLastFm(lfmKey, lfmSec, lfmSk, tr, isNowPlaying = false)
+                            if (lbOn) {
+                                SwaraMediaEnhancements.submitListenBrainz(
+                                    lbTok,
+                                    tr,
+                                    isPlayingNow = false
+                                )
+                            }
+                            if (lfmOn) {
+                                SwaraMediaEnhancements.submitLastFm(
+                                    lfmKey,
+                                    lfmSec,
+                                    lfmSk,
+                                    tr,
+                                    isNowPlaying = false
+                                )
+                            }
                         }
                     }
                 }
@@ -722,8 +746,22 @@ class SwaraPlaybackService : MediaLibraryService() {
                         val lfmSec = lastFmApiSecret
                         val lfmSk = lastFmSessionKey
                         cacheExecutor.execute {
-                            if (lbOn) SwaraMediaEnhancements.submitListenBrainz(lbTok, tr, isPlayingNow = true)
-                            if (lfmOn) SwaraMediaEnhancements.submitLastFm(lfmKey, lfmSec, lfmSk, tr, isNowPlaying = true)
+                            if (lbOn) {
+                                SwaraMediaEnhancements.submitListenBrainz(
+                                    lbTok,
+                                    tr,
+                                    isPlayingNow = true
+                                )
+                            }
+                            if (lfmOn) {
+                                SwaraMediaEnhancements.submitLastFm(
+                                    lfmKey,
+                                    lfmSec,
+                                    lfmSk,
+                                    tr,
+                                    isNowPlaying = true
+                                )
+                            }
                         }
                     }
                 }

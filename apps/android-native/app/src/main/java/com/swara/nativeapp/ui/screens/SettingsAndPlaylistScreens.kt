@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -25,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
@@ -246,16 +246,27 @@ internal fun SettingsScreen(
                             item {
                                 val selected = accentId == "artwork"
                                 Surface(
-                                    color = if (selected) primaryColor else TextInk.copy(alpha = 0.08f),
+                                    color = if (selected) {
+                                        primaryColor
+                                    } else {
+                                        TextInk.copy(
+                                            alpha = 0.08f
+                                        )
+                                    },
                                     shape = RoundedCornerShape(50),
-                                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelectAccent("artwork") }
+                                    modifier = Modifier.clip(
+                                        RoundedCornerShape(50)
+                                    ).clickable { onSelectAccent("artwork") }
                                 ) {
                                     Text(
                                         "Dynamic Cover",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (selected) Color.White else TextInk,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        modifier = Modifier.padding(
+                                            horizontal = 14.dp,
+                                            vertical = 7.dp
+                                        )
                                     )
                                 }
                             }
@@ -729,44 +740,113 @@ internal fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Automix Crossfade", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                                Text("Kurva transisi equal-power ala DJ", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                                Text(
+                                    "Automix Crossfade",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "Kurva transisi equal-power ala DJ",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
                             }
                             Switch(
                                 checked = automixEnabled,
                                 onCheckedChange = onToggleAutomix,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
                             )
+                        }
+                        val (activeDevName, isUsbConnected) = remember(expandedGroup) {
+                            com.swara.nativeapp.data.SwaraHiResAudio.describeActiveOutputDevice(
+                                context
+                            )
+                        }
+                        val supportsBitPerfect = android.os.Build.VERSION.SDK_INT >= 34
+                        val usbSubtitle = when {
+                            !supportsBitPerfect -> "Perlu Android 14+ (perangkat ini Android ${android.os.Build.VERSION.RELEASE})"
+                            isUsbConnected -> "USB DAC terdeteksi: $activeDevName"
+                            else -> "Siap otomatis saat USB DAC dicolok (Android 14+)"
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Usb, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Default.Usb,
+                                contentDescription = null,
+                                tint = TextInk,
+                                modifier = Modifier.size(20.dp)
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Bit-Perfect USB DAC", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                                Text("Lewati mixer Android langsung ke USB DAC (Android 14+)", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                                Text(
+                                    "Bit-Perfect USB DAC",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    usbSubtitle,
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
                             }
                             Switch(
-                                checked = bitPerfectUsbEnabled,
+                                checked = supportsBitPerfect && bitPerfectUsbEnabled,
+                                enabled = supportsBitPerfect,
                                 onCheckedChange = onToggleBitPerfectUsb,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
                             )
                         }
-                        Text("Kualitas Mobile Data: ${audioQualityMobile.uppercase()}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextInk.copy(alpha = 0.72f))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("high" to "Best", "medium" to "Normal", "low" to "Saver").forEach { (id, lbl) ->
+                        Text(
+                            "Kualitas Mobile Data: ${audioQualityMobile.uppercase()}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextInk.copy(alpha = 0.72f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                "high" to "Best",
+                                "medium" to "Normal",
+                                "low" to "Saver"
+                            ).forEach { (id, lbl) ->
                                 val sel = audioQualityMobile == id
                                 Surface(
                                     color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
                                     shape = RoundedCornerShape(50),
-                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable { onSelectNetworkQuality(audioQualityWifi, id) }
+                                    modifier = Modifier.weight(
+                                        1f
+                                    ).clip(RoundedCornerShape(50)).clickable {
+                                        onSelectNetworkQuality(audioQualityWifi, id)
+                                    }
                                 ) {
-                                    Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) Color.White else TextInk, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 7.dp))
+                                    Text(
+                                        lbl,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (sel) Color.White else TextInk,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 7.dp)
+                                    )
                                 }
                             }
                         }
@@ -774,11 +854,25 @@ internal fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.HighQuality, contentDescription = null, tint = primaryColor, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Default.HighQuality,
+                                contentDescription = null,
+                                tint = primaryColor,
+                                modifier = Modifier.size(20.dp)
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Kualitas Tertinggi + USB Bit-Perfect", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                                Text("YouTube Music maks. Opus/AAC (lossy) • FLAC/WAV lokal & USB DAC lossless", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+                                Text(
+                                    "Kualitas Tertinggi + USB Bit-Perfect",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk
+                                )
+                                Text(
+                                    "YouTube Music maks. Opus/AAC (lossy) • FLAC/WAV lokal & USB DAC lossless",
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.6f)
+                                )
                             }
                             Switch(
                                 checked = audioQuality == "high" && audioQualityWifi == "high",
@@ -786,9 +880,16 @@ internal fun SettingsScreen(
                                     val target = if (enabled) "high" else "medium"
                                     onSelectAudioQuality(target)
                                     onSelectNetworkQuality(target, audioQualityMobile)
-                                    if (enabled && !bitPerfectUsbEnabled) onToggleBitPerfectUsb(true)
+                                    if (enabled && !bitPerfectUsbEnabled) {
+                                        onToggleBitPerfectUsb(
+                                            true
+                                        )
+                                    }
                                 },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
                             )
                         }
                     }
@@ -798,12 +899,10 @@ internal fun SettingsScreen(
 
             // 3. Integrations (Discord Soon, ListenBrainz, Last.fm, Listen Together)
             val ltLabel = if (listenRoomCode != null) "${S.listenTogether}: ${listenStatus ?: listenRoomCode}" else S.listenTogether
-            val scrobbleActive = listenBrainzEnabled || lastFmEnabled
-            val scrobbleLabel = if (scrobbleActive) "Scrobbler: Aktif" else "Scrobbler"
             SettingsGroupHeader(
                 icon = Icons.Default.Hub,
                 title = S.integrationsTitle,
-                subtitle = "$scrobbleLabel \u2022 $ltLabel",
+                subtitle = "MediaSession • $ltLabel",
                 expanded = expandedGroup == "integrations",
                 primaryColor = primaryColor,
                 onClick = { expandedGroup = if (expandedGroup == "integrations") "" else "integrations" }
@@ -824,52 +923,35 @@ internal fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Radio, contentDescription = null, tint = primaryColor, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto Scrobble (MediaSession)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
-                                Text("Kompatibel otomatis dengan Pano Scrobbler, Last.fm & ListenBrainz tanpa API key", fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
-                            }
-                            Switch(
-                                checked = scrobbleActive,
-                                onCheckedChange = { enabled ->
-                                    onSaveListenBrainz(enabled, listenBrainzToken)
-                                    onSaveLastFm(enabled, lastFmApiKey, lastFmApiSecret, lastFmSessionKey)
-                                },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = primaryColor)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            DiscordGlyphIcon(
-                                tint = TextInk.copy(alpha = 0.6f),
+                            Icon(
+                                Icons.Default.Radio,
+                                contentDescription = null,
+                                tint = primaryColor,
                                 modifier = Modifier.size(22.dp)
                             )
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Discord",
+                                    "MediaSession Scrobble Broadcast",
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    color = TextInk.copy(alpha = 0.65f)
+                                    fontSize = 14.sp,
+                                    color = TextInk
                                 )
                                 Text(
-                                    "Profile activity \u00B7 Soon",
+                                    "Aktif otomatis untuk Pano Scrobbler / aplikasi Last.fm Android",
                                     fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.45f)
+                                    color = TextInk.copy(alpha = 0.6f)
                                 )
                             }
                             Surface(
-                                color = Color.White.copy(alpha = 0.12f),
+                                color = primaryColor.copy(alpha = 0.18f),
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
-                                    "Soon",
+                                    "Aktif",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextInk,
+                                    color = primaryColor,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -1734,7 +1816,10 @@ internal fun UserPlaylistOverlay(
                 }
                 PlaylistMenuRow(Icons.Default.IosShare, "Export .m3u") {
                     showMenuSheet = false
-                    val safeName = playlist.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "playlist" }
+                    val safeName = playlist.name.replace(
+                        Regex("[^A-Za-z0-9._-]"),
+                        "_"
+                    ).ifBlank { "playlist" }
                     m3uExporter.launch("$safeName.m3u")
                 }
             }
@@ -2024,7 +2109,11 @@ internal fun AboutOverlay(primaryColor: Color, glowColor: Color, onClose: () -> 
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextInk)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = TextInk
+                )
             }
             Text(S.aboutTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextInk)
         }
@@ -2480,7 +2569,11 @@ internal fun StorageOverlay(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextInk)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = TextInk
+                )
             }
             Text(S.storageTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextInk)
         }

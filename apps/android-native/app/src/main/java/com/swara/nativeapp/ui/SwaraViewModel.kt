@@ -766,7 +766,9 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         val clean = videoId.trim()
         if (!safeIdRegex.matches(clean)) return
         viewModelScope.launch {
-            val hit = runCatching { yt.searchTracks(clean, hl = _ui.value.language, gl = _ui.value.country).firstOrNull() }.getOrNull()
+            val hit = runCatching {
+                yt.searchTracks(clean, hl = _ui.value.language, gl = _ui.value.country).firstOrNull()
+            }.getOrNull()
                 ?: Track(clean, "Swara Track", "YouTube Music", "https://i.ytimg.com/vi/$clean/hqdefault.jpg")
             repeat(20) { if (controller == null) delay(250) }
             playFromList(listOf(hit), 0)
@@ -808,11 +810,20 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             out.add(UserPlaylist("smart_top", "Most Played", top, top.first().artworkUrl))
         }
         if (st.recentTracks.isNotEmpty()) {
-            out.add(UserPlaylist("smart_recent", "Recently Played", st.recentTracks, st.recentTracks.first().artworkUrl))
+            out.add(
+                UserPlaylist(
+                    "smart_recent",
+                    "Recently Played",
+                    st.recentTracks,
+                    st.recentTracks.first().artworkUrl
+                )
+            )
         }
         val offline = (st.downloadedTracks + st.localTracks).distinctBy { it.id }
         if (offline.isNotEmpty()) {
-            out.add(UserPlaylist("smart_offline", "Offline Ready", offline, offline.first().artworkUrl))
+            out.add(
+                UserPlaylist("smart_offline", "Offline Ready", offline, offline.first().artworkUrl)
+            )
         }
         return out
     }
@@ -826,7 +837,14 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             }
         _ui.update { it.copy(errorMessage = null) }
         tracks.forEach { SwaraPlaybackService.registerTrackMeta(it.id, it.title, it.artist) }
-        val startMs = if (tracks.size == 1) prefs.getLong("resume_pos_${tracks[0].id}", 0L).coerceAtLeast(0L) else 0L
+        val startMs = if (tracks.size == 1) {
+            prefs.getLong(
+                "resume_pos_${tracks[0].id}",
+                0L
+            ).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         mc.setMediaItems(tracks.map { it.toMediaItem() }, index, startMs)
         mc.prepare()
         mc.play()
@@ -919,10 +937,20 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                     val req = okhttp3.Request.Builder().url(current.artworkUrl).build()
                     val bmp = runCatching {
                         dlClient.newCall(req).execute().use { res ->
-                            if (!res.isSuccessful) null else res.body?.byteStream()?.let { android.graphics.BitmapFactory.decodeStream(it) }
+                            if (!res.isSuccessful) {
+                                null
+                            } else {
+                                res.body?.byteStream()?.let {
+                                    android.graphics.BitmapFactory.decodeStream(it)
+                                }
+                            }
                         }
                     }.getOrNull()
-                    val dom = bmp?.let { com.swara.nativeapp.data.SwaraHiResAudio.extractDominantColor(it) }
+                    val dom = bmp?.let {
+                        com.swara.nativeapp.data.SwaraHiResAudio.extractDominantColor(
+                            it
+                        )
+                    }
                     if (dom != null && _ui.value.currentTrack?.id == current.id) {
                         _ui.update { it.copy(dynamicCoverColorArgb = dom) }
                     }
@@ -1059,7 +1087,12 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         SwaraPlaybackService.lastFmApiSecret = s
         SwaraPlaybackService.lastFmSessionKey = sk
         _ui.update {
-            it.copy(lastFmEnabled = enabled, lastFmApiKey = k, lastFmApiSecret = s, lastFmSessionKey = sk)
+            it.copy(
+                lastFmEnabled = enabled,
+                lastFmApiKey = k,
+                lastFmApiSecret = s,
+                lastFmSessionKey = sk
+            )
         }
     }
 

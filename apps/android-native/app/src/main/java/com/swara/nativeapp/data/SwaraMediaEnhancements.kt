@@ -272,7 +272,7 @@ object SwaraMediaEnhancements {
         sessionKey: String,
         track: Track,
         isNowPlaying: Boolean,
-        timestampSec: Long = System.currentTimeMillis() / 1000L,
+        timestampSec: Long = System.currentTimeMillis() / 1000L
     ): Boolean {
         val key = apiKey.trim()
         val sec = apiSecret.trim()
@@ -283,7 +283,7 @@ object SwaraMediaEnhancements {
             "api_key" to key,
             "sk" to sk,
             "track" to track.title,
-            "artist" to track.artist.ifBlank { "Unknown Artist" },
+            "artist" to track.artist.ifBlank { "Unknown Artist" }
         )
         if (!isNowPlaying) params["timestamp"] = timestampSec.toString()
         val sig = buildLastFmSignature(params, sec)
@@ -304,7 +304,7 @@ object SwaraMediaEnhancements {
                 JSONObject()
                     .put("id", p.id)
                     .put("name", p.name)
-                    .put("bands", JSONArray(p.bandsDb.map { it.toDouble() })),
+                    .put("bands", JSONArray(p.bandsDb.map { it.toDouble() }))
             )
         }
     }.toString()
