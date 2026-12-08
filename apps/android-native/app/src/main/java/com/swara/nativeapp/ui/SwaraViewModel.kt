@@ -134,6 +134,9 @@ data class SwaraUiState(
     val audioQualityMobile: String = "medium",
     val dynamicCoverColorArgb: Int? = null,
     val audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry(),
+    val audioOffloadEnabled: Boolean = false,
+    val ytCookie: String = "",
+    val isSyncingYtLibrary: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -264,7 +267,16 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 contentFilterMode = prefs.getString("content_filter_mode", "all") ?: "all",
                 filterAiContent = prefs.getBoolean("filter_ai_content", false),
-                downloadTreeUri = prefs.getString("download_tree_uri", "") ?: ""
+                downloadTreeUri = prefs.getString("download_tree_uri", "") ?: "",
+                audioOffloadEnabled = prefs.getBoolean("audio_offload", false).also {
+                    SwaraPlaybackService.audioOffloadEnabled = it
+                },
+                speed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f),
+                pitch = prefs.getFloat("playback_pitch", 1.0f).coerceIn(0.5f, 2.0f),
+                soundStyle = prefs.getString("sound_style", "Normal") ?: "Normal",
+                ytCookie = (prefs.getString("yt_music_cookie", "") ?: "").also {
+                    yt.cookie = it
+                }
             )
         )
     val ui: StateFlow<SwaraUiState> = _ui.asStateFlow()
@@ -280,7 +292,22 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     private var unshuffledQueue: List<Track> = emptyList()
 
     init {
-        _ui.update { it.copy(topSongs = loadTopSongs(), searchHistory = loadSearchHistory()) }
+        val savedQueue = loadTrackList("saved_queue_tracks")
+        val savedIdx = prefs.getInt(
+            "saved_queue_idx",
+            0
+        ).coerceIn(0, (savedQueue.size - 1).coerceAtLeast(0))
+        val savedPos = prefs.getLong("saved_queue_pos", 0L).coerceAtLeast(0L)
+        _ui.update {
+            it.copy(
+                topSongs = loadTopSongs(),
+                searchHistory = loadSearchHistory(),
+                queue = savedQueue,
+                currentIndex = savedIdx,
+                currentTrack = savedQueue.getOrNull(savedIdx)
+            )
+        }
+        if (savedPos > 0L) _progress.value = savedPos to (savedQueue.getOrNull(savedIdx)?.durationMs ?: 0L)
         SwaraPlaybackService.dynamicIslandEnabled = _ui.value.dynamicIslandEnabled
         connectMediaController()
         loadHome()
@@ -303,6 +330,18 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val mc = future.get()
                     controller = mc
+                    val st = _ui.value
+                    if (st.speed != 1.0f || st.pitch != 1.0f) {
+                        mc.setPlaybackParameters(
+                            androidx.media3.common.PlaybackParameters(st.speed, st.pitch)
+                        )
+                    }
+                    if (mc.mediaItemCount == 0 && st.queue.isNotEmpty()) {
+                        val savedIdx = st.currentIndex.coerceIn(0, st.queue.lastIndex)
+                        val savedPos = prefs.getLong("saved_queue_pos", 0L).coerceAtLeast(0L)
+                        mc.setMediaItems(st.queue.map { it.toMediaItem() }, savedIdx, savedPos)
+                        mc.prepare()
+                    }
                     syncFromPlayer(mc)
                     mc.addListener(
                         object : Player.Listener {
@@ -340,11 +379,14 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                         if (pos != _progress.value.first || dur != _progress.value.second) {
                             _progress.value = pos to dur
                         }
-                        if (++tick % 10 == 0 && dur > 600_000L) {
-                            val tid = mc.currentMediaItem?.mediaId
-                            if (!tid.isNullOrBlank()) {
-                                val saved = if (pos in 15_000L..(dur - 15_000L)) pos else 0L
-                                prefs.edit().putLong("resume_pos_$tid", saved).apply()
+                        if (++tick % 10 == 0) {
+                            prefs.edit().putLong("saved_queue_pos", pos).apply()
+                            if (dur > 600_000L) {
+                                val tid = mc.currentMediaItem?.mediaId
+                                if (!tid.isNullOrBlank()) {
+                                    val saved = if (pos in 15_000L..(dur - 15_000L)) pos else 0L
+                                    prefs.edit().putLong("resume_pos_$tid", saved).apply()
+                                }
                             }
                         }
                     }
@@ -919,6 +961,13 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         val queue = (0 until mc.mediaItemCount).map { mc.getMediaItemAt(it).toTrack() }
         val current = mc.currentMediaItem?.toTrack()
         val dur = mc.duration.coerceAtLeast(0L)
+        if (queue.isNotEmpty()) {
+            saveTrackList("saved_queue_tracks", queue.take(80))
+            prefs.edit().putInt(
+                "saved_queue_idx",
+                mc.currentMediaItemIndex.coerceAtLeast(0)
+            ).apply()
+        }
         _ui.update {
             it.copy(
                 queue = queue,
@@ -1238,6 +1287,59 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() {
         _ui.update { it.copy(errorMessage = null) }
+    }
+
+    fun setYtMusicCookie(rawCookie: String) {
+        val clean = rawCookie.trim()
+        prefs.edit().putString("yt_music_cookie", clean).apply()
+        yt.cookie = clean
+        _ui.update { it.copy(ytCookie = clean) }
+        if (clean.isNotBlank()) syncYtMusicLibrary()
+    }
+
+    fun logoutYtMusic() {
+        prefs.edit().remove("yt_music_cookie").apply()
+        yt.cookie = ""
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        _ui.update { it.copy(ytCookie = "") }
+    }
+
+    fun syncYtMusicLibrary() {
+        if (_ui.value.ytCookie.isBlank() || _ui.value.isSyncingYtLibrary) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _ui.update { it.copy(isSyncingYtLibrary = true) }
+            runCatching {
+                val liked = yt.fetchLikedTracks(_ui.value.language, _ui.value.country)
+                if (liked.isNotEmpty()) {
+                    val curLiked = _ui.value.likedTracks.toMutableList()
+                    val existingIds = curLiked.map { it.id }.toMutableSet()
+                    liked.forEach { t ->
+                        if (existingIds.add(t.id)) curLiked.add(t)
+                    }
+                    saveTrackList("liked_tracks", curLiked)
+                    _ui.update { it.copy(likedTracks = curLiked) }
+                }
+                val pls = yt.fetchAccountPlaylists(_ui.value.language, _ui.value.country)
+                pls.take(15).forEach { (pid, title) ->
+                    val tracks = yt.fetchPlaylistTracks(
+                        "VL$pid",
+                        _ui.value.language,
+                        _ui.value.country
+                    )
+                    if (tracks.isNotEmpty()) {
+                        val existingPl = _ui.value.playlists.firstOrNull { it.name == title }
+                        if (existingPl == null) {
+                            createPlaylist(title)
+                            val created = _ui.value.playlists.lastOrNull { it.name == title }
+                            if (created != null) {
+                                tracks.forEach { addTrackToPlaylist(created.id, it) }
+                            }
+                        }
+                    }
+                }
+            }
+            _ui.update { it.copy(isSyncingYtLibrary = false) }
+        }
     }
 
     override fun onCleared() {

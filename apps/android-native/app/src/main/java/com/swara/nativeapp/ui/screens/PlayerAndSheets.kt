@@ -1,6 +1,8 @@
 ﻿package com.swara.nativeapp
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -50,6 +52,7 @@ import coil.compose.AsyncImage
 import com.swara.nativeapp.model.*
 import com.swara.nativeapp.playback.SwaraPlaybackService
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun TrackRow(
@@ -382,6 +385,114 @@ internal fun FullscreenPlayerOverlay(
                                 modifier = Modifier.size(19.dp)
                             )
                         }
+                    }
+                    var showCastDialog by remember { mutableStateOf(false) }
+                    val castCtx = androidx.compose.ui.platform.LocalContext.current
+                    val castScope = rememberCoroutineScope()
+                    Surface(
+                        color = glassBg,
+                        shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, glassBorder),
+                        modifier = Modifier.size(
+                            42.dp
+                        ).clip(CircleShape).clickable { showCastDialog = true }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Cast,
+                                contentDescription = "Cast / Output",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    if (showCastDialog) {
+                        var scanning by remember { mutableStateOf(true) }
+                        var dlnaDevices by remember {
+                            mutableStateOf<List<com.swara.nativeapp.data.DlnaDevice>>(emptyList())
+                        }
+                        var castStatus by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(showCastDialog) {
+                            scanning = true
+                            dlnaDevices = com.swara.nativeapp.data.SwaraCastManager.discoverDlnaRenderers()
+                            scanning = false
+                        }
+                        AlertDialog(
+                            onDismissRequest = { showCastDialog = false },
+                            containerColor = CardDark,
+                            titleContentColor = TextInk,
+                            textContentColor = TextInk,
+                            title = { Text("Putar di Perangkat Lain") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            com.swara.nativeapp.data.SwaraCastManager.openSystemOutputSwitcher(
+                                                castCtx
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Speaker,
+                                            contentDescription = null,
+                                            tint = primaryColor
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Pindah Bluetooth / Speaker HP", color = primaryColor)
+                                    }
+                                    Text(
+                                        "Perangkat DLNA / Smart TV (Wi-Fi):",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextInk.copy(alpha = 0.72f)
+                                    )
+                                    if (scanning) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = primaryColor
+                                        )
+                                    } else if (dlnaDevices.isEmpty()) {
+                                        Text(
+                                            "Tidak ada speaker/TV DLNA terdeteksi di Wi-Fi saat ini.",
+                                            fontSize = 12.sp,
+                                            color = TextInk.copy(alpha = 0.55f)
+                                        )
+                                    } else {
+                                        dlnaDevices.forEach { dev ->
+                                            OutlinedButton(
+                                                onClick = {
+                                                    castStatus = "Menghubungkan ke ${dev.name}..."
+                                                    castScope.launch {
+                                                        val streamRes = com.swara.nativeapp.data.YouTubeMusicClient()
+                                                            .resolveAudioUrl(track.id)
+                                                        val url = streamRes.getOrNull()
+                                                        castStatus = if (url == null) {
+                                                            "Gagal mengambil URL audio lagu ini."
+                                                        } else {
+                                                            com.swara.nativeapp.data.SwaraCastManager
+                                                                .castStreamToDlna(dev, url, track.title, track.artist)
+                                                                .getOrElse { "Gagal cast: ${it.message}" }
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(dev.name, color = TextInk)
+                                            }
+                                        }
+                                    }
+                                    if (castStatus != null) {
+                                        Text(castStatus!!, fontSize = 12.sp, color = primaryColor)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { showCastDialog = false }) {
+                                    Text("Tutup", color = primaryColor)
+                                }
+                            }
+                        )
                     }
                     Surface(
                         color = glassBg,
@@ -1283,36 +1394,52 @@ internal fun IdentifySongSheetContent(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var snippet by remember { mutableStateOf("") }
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val spoken = res.data
+            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (spoken.isNotBlank()) {
+            snippet = spoken
+            onSearchSnippet(spoken)
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Kenali Lagu (Identify Song)", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text(
-            "Temukan lagu dari suara sekitar (Google Sound Search) atau ketik potongan lirik yang terdengar.",
+            "Ucapkan judul/lirik via Mikrofon atau ketik sepenggal lirik yang terdengar.",
             fontSize = 12.sp,
             color = TextInk.copy(alpha = 0.65f)
         )
         Button(
             onClick = {
-                val intent = Intent("com.google.android.googlequicksearchbox.MUSIC_SEARCH")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val fallback = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                val speechIntent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(
                         android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                         android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                     )
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching {
-                    context.startActivity(intent)
-                }.onFailure { runCatching { context.startActivity(fallback) } }
+                    .putExtra(
+                        android.speech.RecognizerIntent.EXTRA_PROMPT,
+                        "Ucapkan judul lagu atau potongan lirik..."
+                    )
+                runCatching { speechLauncher.launch(speechIntent) }.onFailure {
+                    val fallback = Intent("com.google.android.googlequicksearchbox.MUSIC_SEARCH")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(fallback) }
+                }
             },
             colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White)
             Spacer(Modifier.width(8.dp))
-            Text("Dengarkan Musik via Mikrofon", color = Color.White)
+            Text("Cari Lewat Suara / Lirik (Mikrofon)", color = Color.White)
         }
         OutlinedTextField(
             value = snippet,
