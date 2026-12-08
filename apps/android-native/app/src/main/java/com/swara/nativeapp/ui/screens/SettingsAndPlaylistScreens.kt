@@ -83,8 +83,6 @@ internal fun SettingsScreen(
     audioQualityWifi: String = "high",
     audioQualityMobile: String = "medium",
     audioOffloadEnabled: Boolean = false,
-    ytMusicLoggedIn: Boolean = false,
-    isSyncingYtLibrary: Boolean = false,
     contentFilterMode: String = "all",
     filterAiContent: Boolean = false,
     sleepRemainingSec: Int,
@@ -106,13 +104,11 @@ internal fun SettingsScreen(
     onSaveLosslessModuleUrl: (String) -> Unit = {},
     onSelectNetworkQuality: (String, String) -> Unit = { _, _ -> },
     onToggleAudioOffload: (Boolean) -> Unit = {},
-    onYtMusicCookieCaptured: (String) -> Unit = {},
-    onSyncYtMusicLibrary: () -> Unit = {},
-    onLogoutYtMusic: () -> Unit = {},
     onSelectContentFilter: (String) -> Unit = {},
     onToggleFilterAiContent: (Boolean) -> Unit = {},
     onExportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
     onImportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
+    onScanQrSync: (String, (String) -> Unit) -> Unit = { _, _ -> },
     onSelectAccent: (String) -> Unit,
     onSelectCustomAccent: (Long) -> Unit,
     onSelectCountry: (String) -> Unit,
@@ -1035,75 +1031,6 @@ internal fun SettingsScreen(
                             primaryColor,
                             onClick = onOpenListenTogether
                         )
-                        var showYtLoginDialog by remember { mutableStateOf(false) }
-                        if (!ytMusicLoggedIn) {
-                            SettingsFlatRow(
-                                Icons.Default.AccountCircle,
-                                "Login Akun YouTube Music (Sinkron Library)",
-                                primaryColor,
-                                onClick = { showYtLoginDialog = true }
-                            )
-                        } else {
-                            SettingsFlatRow(
-                                Icons.Default.Sync,
-                                if (isSyncingYtLibrary) {
-                                    "Menyinkronkan YouTube Music..."
-                                } else {
-                                    "Sinkronkan Library & Liked YT Music"
-                                },
-                                primaryColor,
-                                onClick = onSyncYtMusicLibrary
-                            )
-                            SettingsFlatRow(
-                                Icons.Default.Logout,
-                                "Putuskan Akun YouTube Music",
-                                primaryColor,
-                                onClick = onLogoutYtMusic
-                            )
-                        }
-                        if (showYtLoginDialog) {
-                            AlertDialog(
-                                onDismissRequest = { showYtLoginDialog = false },
-                                containerColor = CardDark,
-                                titleContentColor = TextInk,
-                                textContentColor = TextInk,
-                                title = { Text("Login YouTube Music") },
-                                text = {
-                                    androidx.compose.ui.viewinterop.AndroidView(
-                                        factory = { ctx ->
-                                            android.webkit.WebView(ctx).apply {
-                                                settings.javaScriptEnabled = true
-                                                settings.domStorageEnabled = true
-                                                android.webkit.CookieManager.getInstance().setAcceptCookie(
-                                                    true
-                                                )
-                                                webViewClient = object : android.webkit.WebViewClient() {
-                                                    override fun onPageFinished(
-                                                        view: android.webkit.WebView?,
-                                                        url: String?
-                                                    ) {
-                                                        val ck = android.webkit.CookieManager.getInstance()
-                                                            .getCookie("https://music.youtube.com")
-                                                            .orEmpty()
-                                                        if (ck.contains("SAPISID=")) {
-                                                            onYtMusicCookieCaptured(ck)
-                                                            showYtLoginDialog = false
-                                                        }
-                                                    }
-                                                }
-                                                loadUrl("https://music.youtube.com")
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth().height(420.dp)
-                                    )
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = { showYtLoginDialog = false }) {
-                                        Text("Tutup", color = primaryColor)
-                                    }
-                                }
-                            )
-                        }
                     }
                 }
             }
@@ -1268,6 +1195,14 @@ internal fun SettingsScreen(
             ) { uri ->
                 if (uri != null) onImportBackup(uri) { backupMessage = it }
             }
+            val qrSyncLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                com.journeyapps.barcodescanner.ScanContract()
+            ) { result ->
+                val raw = result.contents
+                if (!raw.isNullOrBlank()) {
+                    onScanQrSync(raw) { backupMessage = it }
+                }
+            }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1308,6 +1243,29 @@ internal fun SettingsScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
+                            setPrompt("Arahkan kamera ke QR Code di Swara Desktop")
+                            setBeepEnabled(false)
+                            setOrientationLocked(false)
+                        }
+                        qrSyncLauncher.launch(opts)
+                    },
+                    shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        primaryColor.copy(alpha = 0.75f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Scan QR Sync ke Desktop",
+                        fontSize = 12.sp,
+                        color = TextInk,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 backupMessage?.let { msg ->
                     Text(

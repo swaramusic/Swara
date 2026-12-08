@@ -400,11 +400,5 @@ class SwaraCoreLogicTest {
         assertNotNull(dev)
         assertEquals("Living Room TV", dev!!.name)
         assertEquals("http://192.168.1.50:49152/upnp/control/AVTransport1", dev.controlUrl)
-
-        val auth = com.swara.nativeapp.data.YouTubeMusicClient()
-            .buildSapisidHash("PREF=1; SAPISID=abc123xyz; SID=foo")
-        assertNotNull(auth)
-        assertTrue(auth!!.startsWith("SAPISIDHASH "))
-        assertTrue(auth.substringAfter("_").length == 40)
     }
 }

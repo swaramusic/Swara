@@ -1127,8 +1127,6 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 audioQualityWifi = state.audioQualityWifi,
                                 audioQualityMobile = state.audioQualityMobile,
                                 audioOffloadEnabled = state.audioOffloadEnabled,
-                                ytMusicLoggedIn = state.ytCookie.isNotBlank(),
-                                isSyncingYtLibrary = state.isSyncingYtLibrary,
                                 contentFilterMode = state.contentFilterMode,
                                 filterAiContent = state.filterAiContent,
                                 sleepRemainingSec = state.sleepTimerRemainingSec,
@@ -1155,13 +1153,11 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                     )
                                 },
                                 onToggleAudioOffload = { vm.setAudioOffload(it) },
-                                onYtMusicCookieCaptured = { vm.setYtMusicCookie(it) },
-                                onSyncYtMusicLibrary = { vm.syncYtMusicLibrary() },
-                                onLogoutYtMusic = { vm.logoutYtMusic() },
                                 onSelectContentFilter = { vm.setContentFilterMode(it) },
                                 onToggleFilterAiContent = { vm.setFilterAiContent(it) },
                                 onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },
                                 onImportBackup = { uri, cb -> vm.importBackupFromUri(uri, cb) },
+                                onScanQrSync = { raw, cb -> vm.syncLibraryWithDesktop(raw, cb) },
                                 onSelectAccent = { vm.setAccent(it) },
                                 onSelectCustomAccent = { vm.setCustomAccent(it) },
                                 onSelectCountry = { vm.setCountry(it) },
@@ -2568,7 +2564,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         primaryColor = primaryColor,
                         onCreateRoom = { vm.createListenRoom() },
                         onJoinRoom = { vm.joinListenRoom(it) },
-                        onLeaveRoom = { vm.leaveListenRoom() }
+                        onLeaveRoom = { vm.leaveListenRoom() },
+                        onScanQrSync = { raw, cb -> vm.syncLibraryWithDesktop(raw, cb) }
                     )
                 }
             }
