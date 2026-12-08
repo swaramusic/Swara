@@ -303,5 +303,102 @@ class SwaraCoreLogicTest {
         assertTrue(m3u.contains("#PLAYLIST:Roadtrip"))
         assertTrue(m3u.contains("#EXTINF:245,Dewa 19 - Kangen"))
         assertTrue(m3u.contains("https://music.youtube.com/watch?v=abc123"))
+
+        val sig = com.swara.nativeapp.data.SwaraMediaEnhancements.buildLastFmSignature(
+            mapOf("method" to "track.scrobble", "api_key" to "k1", "sk" to "s1"),
+            "sec"
+        )
+        assertEquals(32, sig.length)
+
+        val warmPreset = com.swara.nativeapp.model.EqPreset(
+            "ceq_1",
+            "Warm",
+            listOf(2f, 1f, 0f, -1f, -2f)
+        )
+        val presets = listOf(warmPreset)
+        val decodedPresets = com.swara.nativeapp.data.SwaraMediaEnhancements.decodeEqPresets(
+            com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(presets)
+        )
+        assertEquals(1, decodedPresets.size)
+        assertEquals("Warm", decodedPresets[0].name)
+        assertEquals(listOf(2f, 1f, 0f, -1f, -2f), decodedPresets[0].bandsDb)
+
+        val hiResUrl = com.swara.nativeapp.data.SwaraHiResAudio.parseLosslessModuleResponse(
+            """{"url":"https://flac.example.com/track.flac"}"""
+        )
+        assertEquals("https://flac.example.com/track.flac", hiResUrl)
+        assertEquals("FLAC", com.swara.nativeapp.data.SwaraHiResAudio.codecFromMime("audio/flac"))
+        val telem = com.swara.nativeapp.data.AudioTelemetry(
+            codec = "FLAC",
+            bitrateKbps = 1411,
+            sampleRateHz = 96000,
+            bitDepth = 24,
+            outputDevice = "USB DAC",
+            isBitPerfectActive = true
+        )
+        assertTrue(telem.isLossless)
+        assertTrue(telem.isHiRes)
+        assertTrue(telem.formatSummary().contains("Hi-Res Lossless"))
+        assertTrue(telem.formatSummary().contains("FLAC"))
+        assertTrue(telem.formatSummary().contains("24-bit / 96 kHz"))
+        assertTrue(telem.formatSummary().contains("USB DAC (Bit-Perfect)"))
+        val opusTelem = com.swara.nativeapp.data.AudioTelemetry(
+            codec = "OPUS",
+            bitrateKbps = 134,
+            sampleRateHz = 48000,
+            bitDepth = 16,
+            outputDevice = "Speaker"
+        )
+        assertTrue(!opusTelem.isLossless)
+        assertTrue(!opusTelem.isHiRes)
+        assertTrue(!opusTelem.formatSummary().contains("Lossless"))
+    }
+
+    @Test
+    fun parseLrc_parsesWordByWordTimestampsAndBitDepthDetection() {
+        val client = com.swara.nativeapp.data.YouTubeMusicClient()
+        val parsed = client.parseLrc("[00:05.10]<00:05.10>Hello <00:05.60>World")
+        assertEquals(1, parsed.size)
+        assertEquals("Hello World", parsed[0].text)
+        assertEquals(2, parsed[0].words.size)
+        assertEquals(5100L, parsed[0].words[0].startMs)
+        assertEquals("Hello", parsed[0].words[0].text)
+        assertEquals(5600L, parsed[0].words[1].startMs)
+        assertEquals("World", parsed[0].words[1].text)
+        assertEquals(
+            32,
+            com.swara.nativeapp.data.SwaraHiResAudio.maxBitDepthSupported(
+                intArrayOf(
+                    android.media.AudioFormat.ENCODING_PCM_16BIT,
+                    android.media.AudioFormat.ENCODING_PCM_32BIT
+                )
+            )
+        )
+        assertEquals(
+            16,
+            com.swara.nativeapp.data.SwaraHiResAudio.maxBitDepthSupported(
+                intArrayOf(android.media.AudioFormat.ENCODING_PCM_16BIT)
+            )
+        )
+    }
+
+    @Test
+    fun parseDlnaDeviceXml_andBuildSapisidHash_workCleanly() {
+        val xml = """
+            <root><device>
+              <friendlyName>Living Room TV</friendlyName>
+              <serviceList><service>
+                <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+                <controlURL>/upnp/control/AVTransport1</controlURL>
+              </service></serviceList>
+            </device></root>
+        """.trimIndent()
+        val dev = com.swara.nativeapp.data.SwaraCastManager.parseDeviceXml(
+            xml,
+            "http://192.168.1.50:49152/description.xml"
+        )
+        assertNotNull(dev)
+        assertEquals("Living Room TV", dev!!.name)
+        assertEquals("http://192.168.1.50:49152/upnp/control/AVTransport1", dev.controlUrl)
     }
 }

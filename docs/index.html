@@ -188,7 +188,12 @@
 
       if (webglError) {
         return h('div', { className: 'w-full h-[280px] sm:h-[360px] md:h-[420px] flex items-center justify-center' },
-          h('div', { className: 'w-44 h-44 rounded-full bg-gradient-to-br from-[#2563EB]/30 to-[#1C9B90]/20 border border-white/10 flex items-center justify-center text-5xl shadow-2xl' }, '🎧')
+          h('div', { className: 'w-44 h-44 rounded-2xl bg-[#131D31] border border-white/[0.08] flex items-center justify-center text-white/75' },
+            h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '1.5', strokeLinecap: 'round', strokeLinejoin: 'round', className: 'w-14 h-14' }, [
+              h('path', { key: 'a', d: 'M3 18v-6a9 9 0 0 1 18 0v6' }),
+              h('path', { key: 'b', d: 'M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z' }),
+            ])
+          )
         );
       }
 
@@ -211,7 +216,7 @@
     ];
 
     function App() {
-      const [release, setRelease] = useState({ tag: 'v1.0.0', url: RELEASES_URL, label: 'Download APK', hasDirectApk: false });
+      const [release, setRelease] = useState({ tag: 'v1.1.0', url: RELEASES_URL, label: 'Download APK', hasDirectApk: false });
       const [showSupport, setShowSupport] = useState(false);
       const [selectedSupporter, setSelectedSupporter] = useState(null);
       const [showSuggestions, setShowSuggestions] = useState(false);
@@ -228,7 +233,7 @@
             if (!d) return;
             const apk = (d.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
             setRelease({
-              tag: d.tag_name || 'v1.0.0',
+              tag: d.tag_name || 'v1.1.0',
               url: apk?.browser_download_url || d.html_url || RELEASES_URL,
               label: apk?.name ? `Download APK (${d.tag_name || 'Latest'})` : 'Download APK',
               hasDirectApk: Boolean(apk?.browser_download_url),
@@ -256,7 +261,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ type: 'Suggestion', contact: fbContact, message: fbMsg, time: new Date().toISOString() }),
           });
-          setFbStatus({ type: 'success', text: 'Thank you! Your suggestion has been received.' });
+          setFbStatus({ type: 'success', text: 'Suggestion received' });
           setFbMsg('');
           setFbContact('');
         } catch {
@@ -268,49 +273,45 @@
 
       return h(
         'div',
-        { className: 'min-h-screen flex flex-col justify-between bg-[radial-gradient(circle_at_70%_20%,rgba(37,99,235,0.24),transparent_48%),radial-gradient(circle_at_20%_80%,rgba(28,155,144,0.18),transparent_45%)]' },
+        { className: 'min-h-screen flex flex-col justify-between bg-[#0D1524]' },
         [
-          h('header', { key: 'nav', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4' }, [
+          h('header', { key: 'nav', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4 border-b border-white/[0.06]' }, [
             h('a', { href: '#top', className: 'flex items-center gap-2.5' }, [
               h('img', { src: './logo.png', alt: 'Swara Logo', className: 'w-8 h-8 rounded-lg object-contain bg-white' }),
-              h('span', { className: 'font-extrabold tracking-[0.22em] text-base sm:text-lg' }, 'SWARA'),
+              h('span', { className: 'font-semibold tracking-tight text-base sm:text-lg text-[#F2F1E8]' }, 'Swara'),
             ]),
-            h('nav', { className: 'flex items-center gap-4 sm:gap-6 text-xs sm:text-sm text-white/75' }, [
-              h('a', { href: '#features', className: 'hidden sm:inline hover:text-white transition' }, 'Features'),
-              h('a', { href: '#faq', className: 'hidden sm:inline hover:text-white transition' }, 'FAQ'),
-              h('button', { onClick: () => setShowSuggestions(true), className: 'hover:text-white transition cursor-pointer' }, 'Suggestions'),
-              h('button', { onClick: () => setShowSupport(true), className: 'hover:text-white transition cursor-pointer' }, 'Support'),
-              h('a', { href: 'https://github.com/swaramusic/Swara', target: '_blank', rel: 'noopener noreferrer', className: 'hover:text-white transition' }, 'GitHub'),
+            h('nav', { className: 'flex items-center gap-5 sm:gap-6 text-xs sm:text-sm text-white/70' }, [
+              h('a', { href: '#features', className: 'hidden sm:inline hover:text-white transition-colors' }, 'Features'),
+              h('a', { href: '#faq', className: 'hidden sm:inline hover:text-white transition-colors' }, 'FAQ'),
+              h('button', { onClick: () => setShowSuggestions(true), className: 'hover:text-white transition-colors cursor-pointer' }, 'Suggestions'),
+              h('button', { onClick: () => setShowSupport(true), className: 'hover:text-white transition-colors cursor-pointer' }, 'Support'),
+              h('a', { href: 'https://github.com/swaramusic/Swara', target: '_blank', rel: 'noopener noreferrer', className: 'hover:text-white transition-colors' }, 'GitHub'),
             ]),
           ]),
 
-          h('main', { key: 'main', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10 items-center my-auto' }, [
-            h('div', { className: 'space-y-5 text-center md:text-left order-2 md:order-1' }, [
-              h('h1', { className: 'text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight' }, 'Swara'),
-              h('p', { className: 'text-white/70 text-sm sm:text-base max-w-md mx-auto md:mx-0 leading-relaxed' }, 'Fast & Fluid Music Player.'),
+          h('main', { key: 'main', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center my-auto' }, [
+            h('div', { className: 'space-y-4 text-center md:text-left order-2 md:order-1' }, [
+              h('h1', { className: 'text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-tight text-[#F2F1E8]' }, 'Swara'),
+              h('p', { className: 'text-white/70 text-sm sm:text-base max-w-md mx-auto md:mx-0 leading-relaxed' }, 'Ad-free YouTube Music and lossless local audio player for Android'),
               h('div', { className: 'flex flex-col sm:flex-row items-stretch sm:items-center justify-center md:justify-start gap-3 pt-2' }, [
                 h('a', {
                   href: release.url,
                   ...(release.hasDirectApk ? { download: '' } : { target: '_blank', rel: 'noopener noreferrer' }),
-                  className: 'px-6 py-3.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] font-bold text-sm text-white transition shadow-lg shadow-[#2563EB]/30 text-center',
+                  className: 'px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] font-medium text-sm text-white transition-colors text-center',
                 }, release.label),
                 h('button', {
                   onClick: () => setShowSupport(true),
-                  className: 'px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 font-semibold text-sm transition cursor-pointer text-center',
+                  className: 'px-6 py-3 rounded-xl bg-[#131D31] hover:bg-[#192640] border border-white/[0.08] font-medium text-sm text-[#F2F1E8] transition-colors cursor-pointer text-center',
                 }, 'Support'),
-                h('button', {
-                  onClick: () => setShowSuggestions(true),
-                  className: 'px-6 py-3.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 font-semibold text-sm text-white/85 transition cursor-pointer text-center',
-                }, 'Suggestions'),
               ]),
             ]),
             h('div', { key: '3dwrap', className: 'order-1 md:order-2 w-full' }, h(Headphone3D)),
           ]),
 
-          h('section', { key: 'features', id: 'features', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 space-y-6' }, [
-            h('div', { className: 'space-y-1 text-center md:text-left' }, [
-              h('h2', { className: 'text-2xl sm:text-3xl font-bold' }, 'Why Swara?'),
-              h('p', { className: 'text-sm text-white/60' }, 'Built in pure Kotlin & Jetpack Compose for zero-bloat speed.'),
+          h('section', { key: 'features', id: 'features', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-12 space-y-6' }, [
+            h('div', { className: 'space-y-1.5 text-center md:text-left' }, [
+              h('h2', { className: 'text-2xl sm:text-3xl font-semibold tracking-tight text-[#F2F1E8]' }, 'Capabilities'),
+              h('p', { className: 'text-sm text-white/60' }, 'Pure Kotlin and Jetpack Compose with zero ads or trackers'),
             ]),
             h('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' }, [
               ['Native Media3 & Android Auto', 'Background playback, lock-screen controls, smartwatch/Bluetooth AVRCP, and Android Auto MediaLibraryService.'],
@@ -323,8 +324,8 @@
               ['Offline, Smart Mixes & Filters', 'Offline downloads with custom folder (SAF), Smart Auto-Playlists, Resume Position, and SFW/AI content filters.'],
               ['Open Source & Ad-Free', '100% free under GPL-3.0, zero ads, zero trackers, in-app APK auto-updater, and swara:// deep links.'],
             ].map(([title, desc]) =>
-              h('div', { key: title, className: 'p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5' }, [
-                h('h3', { className: 'font-bold text-sm sm:text-base text-white' }, title),
+              h('div', { key: title, className: 'p-6 rounded-2xl bg-[#131D31] border border-white/[0.08] space-y-2' }, [
+                h('h3', { className: 'font-medium text-sm sm:text-base text-[#F2F1E8]' }, title),
                 h('p', { className: 'text-xs sm:text-sm text-white/65 leading-relaxed' }, desc),
               ])
             )),
@@ -461,8 +462,8 @@
                   }, fbStatus.text),
 
                   h('div', { className: 'flex items-center justify-end gap-2.5 pt-1' }, [
-                    h('button', { type: 'button', onClick: () => setShowSuggestions(false), className: 'px-4 py-2.5 rounded-full text-xs font-medium text-white/65 hover:text-white hover:bg-white/5 cursor-pointer transition' }, 'Cancel'),
-                    h('button', { type: 'submit', disabled: sending, className: 'px-6 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-xs font-bold text-white cursor-pointer transition shadow-lg shadow-[#2563EB]/25' }, sending ? 'Sending...' : 'Submit'),
+                    h('button', { type: 'button', onClick: () => setShowSuggestions(false), className: 'px-4 py-2.5 rounded-xl text-xs font-medium text-white/65 hover:text-white hover:bg-white/5 cursor-pointer transition-colors' }, 'Cancel'),
+                    h('button', { type: 'submit', disabled: sending, className: 'px-6 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-xs font-medium text-white cursor-pointer transition-colors' }, sending ? 'Sending...' : 'Submit'),
                   ]),
                 ]
               )

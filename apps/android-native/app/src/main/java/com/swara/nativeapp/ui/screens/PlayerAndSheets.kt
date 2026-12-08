@@ -1,6 +1,8 @@
 ﻿package com.swara.nativeapp
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,6 +52,7 @@ import coil.compose.AsyncImage
 import com.swara.nativeapp.model.*
 import com.swara.nativeapp.playback.SwaraPlaybackService
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun TrackRow(
@@ -253,6 +258,7 @@ internal fun FullscreenPlayerOverlay(
     onToggleVideoMode: (Boolean) -> Unit = {},
     onSelectVideoHeight: (Int) -> Unit = {},
     onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
+    audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry()
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var isVinylMode by remember { mutableStateOf(false) }
@@ -333,9 +339,19 @@ internal fun FullscreenPlayerOverlay(
                         shape = CircleShape,
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (videoModeEnabled) Color.White.copy(alpha = 0.72f) else glassBorder.let { Color.White.copy(alpha = 0.18f) }
+                            if (videoModeEnabled) {
+                                Color.White.copy(
+                                    alpha = 0.72f
+                                )
+                            } else {
+                                glassBorder.let {
+                                    Color.White.copy(alpha = 0.18f)
+                                }
+                            }
                         ),
-                        modifier = Modifier.size(42.dp).clip(CircleShape).clickable { onToggleVideoMode(!videoModeEnabled) }
+                        modifier = Modifier.size(
+                            42.dp
+                        ).clip(CircleShape).clickable { onToggleVideoMode(!videoModeEnabled) }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -369,6 +385,114 @@ internal fun FullscreenPlayerOverlay(
                                 modifier = Modifier.size(19.dp)
                             )
                         }
+                    }
+                    var showCastDialog by remember { mutableStateOf(false) }
+                    val castCtx = androidx.compose.ui.platform.LocalContext.current
+                    val castScope = rememberCoroutineScope()
+                    Surface(
+                        color = glassBg,
+                        shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, glassBorder),
+                        modifier = Modifier.size(
+                            42.dp
+                        ).clip(CircleShape).clickable { showCastDialog = true }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Cast,
+                                contentDescription = "Cast / Output",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    if (showCastDialog) {
+                        var scanning by remember { mutableStateOf(true) }
+                        var dlnaDevices by remember {
+                            mutableStateOf<List<com.swara.nativeapp.data.DlnaDevice>>(emptyList())
+                        }
+                        var castStatus by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(showCastDialog) {
+                            scanning = true
+                            dlnaDevices = com.swara.nativeapp.data.SwaraCastManager.discoverDlnaRenderers()
+                            scanning = false
+                        }
+                        AlertDialog(
+                            onDismissRequest = { showCastDialog = false },
+                            containerColor = CardDark,
+                            titleContentColor = TextInk,
+                            textContentColor = TextInk,
+                            title = { Text("Putar di Perangkat Lain") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            com.swara.nativeapp.data.SwaraCastManager.openSystemOutputSwitcher(
+                                                castCtx
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Speaker,
+                                            contentDescription = null,
+                                            tint = primaryColor
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Pindah Bluetooth / Speaker HP", color = primaryColor)
+                                    }
+                                    Text(
+                                        "Perangkat DLNA / Smart TV (Wi-Fi):",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextInk.copy(alpha = 0.72f)
+                                    )
+                                    if (scanning) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = primaryColor
+                                        )
+                                    } else if (dlnaDevices.isEmpty()) {
+                                        Text(
+                                            "Tidak ada speaker/TV DLNA terdeteksi di Wi-Fi saat ini.",
+                                            fontSize = 12.sp,
+                                            color = TextInk.copy(alpha = 0.55f)
+                                        )
+                                    } else {
+                                        dlnaDevices.forEach { dev ->
+                                            OutlinedButton(
+                                                onClick = {
+                                                    castStatus = "Menghubungkan ke ${dev.name}..."
+                                                    castScope.launch {
+                                                        val streamRes = com.swara.nativeapp.data.YouTubeMusicClient()
+                                                            .resolveAudioUrl(track.id)
+                                                        val url = streamRes.getOrNull()
+                                                        castStatus = if (url == null) {
+                                                            "Gagal mengambil URL audio lagu ini."
+                                                        } else {
+                                                            com.swara.nativeapp.data.SwaraCastManager
+                                                                .castStreamToDlna(dev, url, track.title, track.artist)
+                                                                .getOrElse { "Gagal cast: ${it.message}" }
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(dev.name, color = TextInk)
+                                            }
+                                        }
+                                    }
+                                    if (castStatus != null) {
+                                        Text(castStatus!!, fontSize = 12.sp, color = primaryColor)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { showCastDialog = false }) {
+                                    Text("Tutup", color = primaryColor)
+                                }
+                            }
+                        )
                     }
                     Surface(
                         color = glassBg,
@@ -473,89 +597,123 @@ internal fun FullscreenPlayerOverlay(
                                             Surface(
                                                 color = if (sel) primaryColor else glassBg,
                                                 shape = RoundedCornerShape(50),
-                                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelectVideoHeight(h) }
+                                                modifier = Modifier.clip(
+                                                    RoundedCornerShape(50)
+                                                ).clickable { onSelectVideoHeight(h) }
                                             ) {
-                                                Text("${h}p", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                                Text(
+                                                    "${h}p",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(
+                                                        horizontal = 10.dp,
+                                                        vertical = 4.dp
+                                                    )
+                                                )
                                             }
                                         }
                                     }
                                 }
                             } else {
-                            val coverInteraction =
-                                remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.76f)
-                                    .aspectRatio(1f)
-                                    .clickable(
-                                        interactionSource = coverInteraction,
-                                        indication = null
-                                    ) { isVinylMode = !isVinylMode },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isVinylMode) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer { rotationZ = vinylRotation.value % 360f }
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF101218)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            val r = size.minDimension / 2f
-                                            listOf(0.94f, 0.84f, 0.74f, 0.64f).forEach { frac ->
-                                                drawCircle(
-                                                    color = Color.White.copy(alpha = 0.08f),
-                                                    radius = r * frac,
-                                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                                        width = 1.5f
+                                val coverInteraction =
+                                    remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.76f)
+                                        .aspectRatio(1f)
+                                        .clickable(
+                                            interactionSource = coverInteraction,
+                                            indication = null
+                                        ) { isVinylMode = !isVinylMode },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isVinylMode) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer { rotationZ = vinylRotation.value % 360f }
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF101218)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                val r = size.minDimension / 2f
+                                                listOf(0.94f, 0.84f, 0.74f, 0.64f).forEach { frac ->
+                                                    drawCircle(
+                                                        color = Color.White.copy(alpha = 0.08f),
+                                                        radius = r * frac,
+                                                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                                            width = 1.5f
+                                                        )
                                                     )
-                                                )
+                                                }
                                             }
+                                            AsyncImage(
+                                                model = track.artworkUrl,
+                                                contentDescription = track.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(
+                                                    0.54f
+                                                ).clip(
+                                                    CircleShape
+                                                ).border(
+                                                    2.dp,
+                                                    Color.White.copy(alpha = 0.18f),
+                                                    CircleShape
+                                                )
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape)
+                                                    .background(BgDark)
+                                                    .border(
+                                                        2.dp,
+                                                        Color.White.copy(alpha = 0.35f),
+                                                        CircleShape
+                                                    )
+                                            )
+                                        }
+                                    } else {
+                                        val breatheScale = if (isPlaying) {
+                                            val inf =
+                                                rememberInfiniteTransition(label = "coverMotion")
+                                            val s by inf.animateFloat(
+                                                initialValue = 1.0f,
+                                                targetValue = 1.028f,
+                                                animationSpec = infiniteRepeatable(
+                                                    animation = tween(
+                                                        3800,
+                                                        easing = FastOutSlowInEasing
+                                                    ),
+                                                    repeatMode = RepeatMode.Reverse
+                                                ),
+                                                label = "coverScale"
+                                            )
+                                            s
+                                        } else {
+                                            1.0f
                                         }
                                         AsyncImage(
                                             model = track.artworkUrl,
                                             contentDescription = track.title,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(
-                                                0.54f
-                                            ).clip(
-                                                CircleShape
-                                            ).border(
-                                                2.dp,
-                                                Color.White.copy(alpha = 0.18f),
-                                                CircleShape
-                                            )
-                                        )
-                                        Box(
                                             modifier = Modifier
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(BgDark)
+                                                .fillMaxSize()
+                                                .graphicsLayer(
+                                                    scaleX = breatheScale,
+                                                    scaleY = breatheScale
+                                                )
+                                                .clip(RoundedCornerShape(24.dp))
                                                 .border(
-                                                    2.dp,
-                                                    Color.White.copy(alpha = 0.35f),
-                                                    CircleShape
+                                                    1.dp,
+                                                    Color.White.copy(alpha = 0.12f),
+                                                    RoundedCornerShape(24.dp)
                                                 )
                                         )
                                     }
-                                } else {
-                                    AsyncImage(
-                                        model = track.artworkUrl,
-                                        contentDescription = track.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(24.dp))
-                                            .border(
-                                                1.dp,
-                                                Color.White.copy(alpha = 0.12f),
-                                                RoundedCornerShape(24.dp)
-                                            )
-                                    )
                                 }
-                            }
                             }
                         }
                         PlayerTab.LYRICS -> {
@@ -615,13 +773,29 @@ internal fun FullscreenPlayerOverlay(
                                             )
                                         }
                                         if (idx > 0 && idx != currentIndex && idx - 1 != currentIndex) {
-                                            IconButton(onClick = { onMoveQueueItem(idx, idx - 1) }, modifier = Modifier.size(30.dp)) {
-                                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Naik", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                            IconButton(
+                                                onClick = { onMoveQueueItem(idx, idx - 1) },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.KeyboardArrowUp,
+                                                    contentDescription = "Naik",
+                                                    tint = Color.White.copy(alpha = 0.6f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
                                         }
                                         if (idx < queue.lastIndex && idx != currentIndex && idx + 1 != currentIndex) {
-                                            IconButton(onClick = { onMoveQueueItem(idx, idx + 1) }, modifier = Modifier.size(30.dp)) {
-                                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Turun", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                            IconButton(
+                                                onClick = { onMoveQueueItem(idx, idx + 1) },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.KeyboardArrowDown,
+                                                    contentDescription = "Turun",
+                                                    tint = Color.White.copy(alpha = 0.6f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
                                         }
                                         if (!isCur) {
@@ -666,6 +840,49 @@ internal fun FullscreenPlayerOverlay(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    var showNerdsDetail by remember { mutableStateOf(false) }
+                    val specSummary = audioTelemetry.formatSummary()
+                    if (specSummary.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            color = glassBg,
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.5.dp,
+                                Color.White.copy(alpha = 0.12f)
+                            ),
+                            modifier = Modifier.clip(
+                                RoundedCornerShape(8.dp)
+                            ).clickable { showNerdsDetail = !showNerdsDetail }
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    specSummary,
+                                    fontSize = 10.sp,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (showNerdsDetail) {
+                                    val tier = when {
+                                        audioTelemetry.isHiRes -> "Hi-Res Lossless"
+                                        audioTelemetry.isLossless -> "Lossless"
+                                        else -> "Lossy Stream"
+                                    }
+                                    Text(
+                                        "$tier • ${audioTelemetry.sourceLabel} • ${audioTelemetry.channels}ch • ${audioTelemetry.sampleRateHz} Hz",
+                                        fontSize = 10.sp,
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                        color = primaryColor.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Column {
@@ -815,7 +1032,7 @@ internal fun FullscreenPlayerOverlay(
                                 )
                             }, modifier = Modifier.size(28.dp)) {
                                 Icon(
-                                    Icons.Default.FormatListBulleted,
+                                    Icons.AutoMirrored.Filled.FormatListBulleted,
                                     contentDescription = "Queue",
                                     tint = if (activeTab == PlayerTab.QUEUE) {
                                         primaryColor
@@ -929,16 +1146,74 @@ internal fun LyricsView(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = line.text,
-                    fontSize = if (isActive) 22.sp else 18.sp,
-                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
-                    color = when {
-                        isActive -> Color.White
-                        lyrics.synced -> Color.White.copy(alpha = 0.42f)
-                        else -> Color.White.copy(alpha = 0.88f)
+                if (isActive && lyrics.synced) {
+                    val nextStartMs = lyrics.lines.getOrNull(idx + 1)?.startMs ?: (line.startMs + 4000L)
+                    val annotated = remember(line, positionMs, nextStartMs) {
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            if (line.words.isNotEmpty()) {
+                                line.words.forEachIndexed { wIdx, word ->
+                                    val activeWord = positionMs >= word.startMs
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(
+                                            color = if (activeWord) {
+                                                Color.White
+                                            } else {
+                                                Color.White.copy(
+                                                    alpha = 0.45f
+                                                )
+                                            }
+                                        )
+                                    )
+                                    append(word.text)
+                                    pop()
+                                    if (wIdx < line.words.lastIndex) append(" ")
+                                }
+                            } else {
+                                val tokens = line.text.split(" ").filter { it.isNotEmpty() }
+                                val span = (nextStartMs - line.startMs).coerceAtLeast(
+                                    600L
+                                ).toFloat()
+                                val frac = ((positionMs - line.startMs).coerceAtLeast(0L) / span).coerceIn(
+                                    0f,
+                                    1f
+                                )
+                                val litCount = (frac * tokens.size).toInt().coerceAtLeast(1)
+                                tokens.forEachIndexed { tIdx, token ->
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(
+                                            color = if (tIdx < litCount) {
+                                                Color.White
+                                            } else {
+                                                Color.White.copy(
+                                                    alpha = 0.48f
+                                                )
+                                            }
+                                        )
+                                    )
+                                    append(token)
+                                    pop()
+                                    if (tIdx < tokens.lastIndex) append(" ")
+                                }
+                            }
+                        }
                     }
-                )
+                    Text(
+                        text = annotated,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                } else {
+                    Text(
+                        text = line.text,
+                        fontSize = if (isActive) 22.sp else 18.sp,
+                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = when {
+                            isActive -> Color.White
+                            lyrics.synced -> Color.White.copy(alpha = 0.42f)
+                            else -> Color.White.copy(alpha = 0.88f)
+                        }
+                    )
+                }
                 if (!roman.isNullOrBlank()) {
                     Text(
                         text = roman,
@@ -978,10 +1253,15 @@ internal fun EqualizerSheetContent(
     bandsDb: List<Float>,
     primaryColor: Color,
     onSelectPreset: (String) -> Unit,
-    onChangeBand: (Int, Float) -> Unit
+    onChangeBand: (Int, Float) -> Unit,
+    customPresets: List<EqPreset> = emptyList(),
+    onSaveCustomPreset: (String) -> Unit = {},
+    onDeleteCustomPreset: (String) -> Unit = {}
 ) {
     val freqLabels = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
     val eqActive = SwaraPlaybackService.isEqualizerAttached()
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var presetNameDraft by remember { mutableStateOf("") }
     Column(
         modifier = Modifier.fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -992,11 +1272,22 @@ internal fun EqualizerSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Equalizer Native Android", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text(
-                if (eqActive) "AudioFX Aktif" else "Siap (Putar lagu)",
-                fontSize = 11.sp,
-                color = if (eqActive) primaryColor else TextInk.copy(alpha = 0.6f)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(onClick = {
+                    presetNameDraft = ""
+                    showSaveDialog = true
+                }) {
+                    Text("+ Simpan Preset", fontSize = 12.sp, color = primaryColor)
+                }
+                Text(
+                    if (eqActive) "AudioFX Aktif" else "Siap (Putar lagu)",
+                    fontSize = 11.sp,
+                    color = if (eqActive) primaryColor else TextInk.copy(alpha = 0.6f)
+                )
+            }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(BUILTIN_EQ_PRESETS) { preset ->
@@ -1010,6 +1301,54 @@ internal fun EqualizerSheetContent(
                     )
                 )
             }
+            items(customPresets) { preset ->
+                FilterChip(
+                    selected = activePresetId == preset.id,
+                    onClick = { onSelectPreset(preset.id) },
+                    label = { Text(preset.name) },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Hapus preset",
+                            modifier = Modifier.size(
+                                14.dp
+                            ).clickable { onDeleteCustomPreset(preset.id) }
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = primaryColor,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+        if (showSaveDialog) {
+            AlertDialog(
+                onDismissRequest = { showSaveDialog = false },
+                containerColor = CardDark,
+                titleContentColor = TextInk,
+                textContentColor = TextInk,
+                title = { Text("Simpan Preset EQ") },
+                text = {
+                    OutlinedTextField(
+                        value = presetNameDraft,
+                        onValueChange = { presetNameDraft = it },
+                        placeholder = { Text("Nama preset...") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onSaveCustomPreset(presetNameDraft)
+                        showSaveDialog = false
+                    }) { Text("Simpan", color = primaryColor) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showSaveDialog = false }
+                    ) { Text("Batal", color = TextInk) }
+                }
+            )
         }
         bandsDb.forEachIndexed { idx, db ->
             Row(
@@ -1055,36 +1394,52 @@ internal fun IdentifySongSheetContent(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var snippet by remember { mutableStateOf("") }
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val spoken = res.data
+            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (spoken.isNotBlank()) {
+            snippet = spoken
+            onSearchSnippet(spoken)
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Kenali Lagu (Identify Song)", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text(
-            "Temukan lagu dari suara sekitar (Google Sound Search) atau ketik potongan lirik yang terdengar.",
+            "Ucapkan judul/lirik via Mikrofon atau ketik sepenggal lirik yang terdengar.",
             fontSize = 12.sp,
             color = TextInk.copy(alpha = 0.65f)
         )
         Button(
             onClick = {
-                val intent = Intent("com.google.android.googlequicksearchbox.MUSIC_SEARCH")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val fallback = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                val speechIntent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(
                         android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                         android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                     )
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching {
-                    context.startActivity(intent)
-                }.onFailure { runCatching { context.startActivity(fallback) } }
+                    .putExtra(
+                        android.speech.RecognizerIntent.EXTRA_PROMPT,
+                        "Ucapkan judul lagu atau potongan lirik..."
+                    )
+                runCatching { speechLauncher.launch(speechIntent) }.onFailure {
+                    val fallback = Intent("com.google.android.googlequicksearchbox.MUSIC_SEARCH")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(fallback) }
+                }
             },
             colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White)
             Spacer(Modifier.width(8.dp))
-            Text("Dengarkan Musik via Mikrofon", color = Color.White)
+            Text("Cari Lewat Suara / Lirik (Mikrofon)", color = Color.White)
         }
         OutlinedTextField(
             value = snippet,
@@ -1152,9 +1507,19 @@ internal fun ListenTogetherSheetContent(
     primaryColor: Color,
     onCreateRoom: () -> Unit,
     onJoinRoom: (String) -> Unit,
-    onLeaveRoom: () -> Unit
+    onLeaveRoom: () -> Unit,
+    onScanQrSync: (String, (String) -> Unit) -> Unit = { _, _ -> }
 ) {
     var joinInput by remember { mutableStateOf("") }
+    var syncStatus by remember { mutableStateOf<String?>(null) }
+    val qrLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        com.journeyapps.barcodescanner.ScanContract()
+    ) { result ->
+        val raw = result.contents
+        if (!raw.isNullOrBlank()) {
+            onScanQrSync(raw) { syncStatus = it }
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1216,6 +1581,32 @@ internal fun ListenTogetherSheetContent(
             ) {
                 Text("Gabung ke Ruang", color = Color.White)
             }
+        }
+        HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
+        OutlinedButton(
+            onClick = {
+                val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
+                    setPrompt("Arahkan kamera ke QR Code di Swara Desktop")
+                    setBeepEnabled(false)
+                    setOrientationLocked(false)
+                }
+                qrLauncher.launch(opts)
+            },
+            shape = RoundedCornerShape(50),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                primaryColor.copy(alpha = 0.7f)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Scan QR Sync Library ke Desktop",
+                color = TextInk,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        syncStatus?.let { msg ->
+            Text(msg, fontSize = 11.sp, color = primaryColor)
         }
         Spacer(Modifier.height(10.dp))
     }
@@ -1369,7 +1760,7 @@ internal fun SongOptionsSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    Icons.Default.VolumeDown,
+                    Icons.AutoMirrored.Filled.VolumeDown,
                     contentDescription = null,
                     tint = TextInk.copy(alpha = 0.7f)
                 )
@@ -1383,7 +1774,7 @@ internal fun SongOptionsSheetContent(
                     )
                 )
                 Icon(
-                    Icons.Default.VolumeUp,
+                    Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = null,
                     tint = TextInk.copy(alpha = 0.7f)
                 )

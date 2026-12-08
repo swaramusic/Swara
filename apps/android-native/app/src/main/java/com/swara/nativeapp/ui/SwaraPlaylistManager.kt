@@ -250,7 +250,10 @@ internal fun SwaraViewModel.loadPlaylists(): List<UserPlaylist> = db.loadPlaylis
 fun SwaraViewModel.exportPlaylistM3u(playlist: UserPlaylist, uri: Uri, onResult: (String) -> Unit) {
     viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         val msg = runCatching {
-            val content = com.swara.nativeapp.data.SwaraMediaEnhancements.buildM3uPlaylist(playlist.name, playlist.tracks)
+            val content = com.swara.nativeapp.data.SwaraMediaEnhancements.buildM3uPlaylist(
+                playlist.name,
+                playlist.tracks
+            )
             getApplication<android.app.Application>().contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
             } ?: error("Tidak bisa menulis file")

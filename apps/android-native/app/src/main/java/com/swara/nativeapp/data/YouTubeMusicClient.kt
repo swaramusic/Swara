@@ -900,25 +900,52 @@ class YouTubeMusicClient {
     }
 
     internal fun parseLrc(lrc: String): List<LyricLine> {
-        val regex = Regex("^\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?](.*)$")
+        val lineRegex = Regex("^\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?](.*)$")
+        val wordRegex = Regex("<(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?>([^<]*)")
         val out = mutableListOf<LyricLine>()
         for (rawLine in lrc.lines()) {
-            val m = regex.matchEntire(rawLine.trim()) ?: continue
-            val min = m.groupValues[1].toLongOrNull() ?: 0L
-            val sec = m.groupValues[2].toLongOrNull() ?: 0L
-            val fracStr = m.groupValues[3]
-            val msPart = when (fracStr.length) {
-                1 -> fracStr.toLong() * 100
-                2 -> fracStr.toLong() * 10
-                3 -> fracStr.toLong()
-                else -> 0L
+            val m = lineRegex.matchEntire(rawLine.trim()) ?: continue
+            val lineMs = parseLrcTimestamp(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+            val body = m.groupValues[4].trim()
+            if (body.isEmpty()) continue
+            val wordMatches = wordRegex.findAll(body).toList()
+            val words = wordMatches.mapNotNull { wm ->
+                val wText = wm.groupValues[4].trim()
+                if (wText.isEmpty()) {
+                    null
+                } else {
+                    com.swara.nativeapp.model.LyricWord(
+                        startMs = parseLrcTimestamp(
+                            wm.groupValues[1],
+                            wm.groupValues[2],
+                            wm.groupValues[3]
+                        ),
+                        text = wText
+                    )
+                }
             }
-            val text = m.groupValues[4].trim()
-            if (text.isNotEmpty()) {
-                out.add(LyricLine((min * 60 + sec) * 1000 + msPart, text))
+            val cleanText = if (words.isNotEmpty()) {
+                words.joinToString(" ") { it.text }
+            } else {
+                body.replace(Regex("<[^>]+>"), "").trim()
+            }
+            if (cleanText.isNotEmpty()) {
+                out.add(LyricLine(startMs = lineMs, text = cleanText, words = words))
             }
         }
         return out.sortedBy { it.startMs }
+    }
+
+    private fun parseLrcTimestamp(minStr: String, secStr: String, fracStr: String): Long {
+        val min = minStr.toLongOrNull() ?: 0L
+        val sec = secStr.toLongOrNull() ?: 0L
+        val msPart = when (fracStr.length) {
+            1 -> fracStr.toLong() * 100
+            2 -> fracStr.toLong() * 10
+            3 -> fracStr.toLong()
+            else -> 0L
+        }
+        return (min * 60 + sec) * 1000 + msPart
     }
 
     suspend fun resolveAudioUrl(
@@ -1110,11 +1137,13 @@ class YouTubeMusicClient {
         videoId: String,
         maxHeight: Int = 720,
         hl: String = "id",
-        gl: String = "ID",
+        gl: String = "ID"
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             initNewPipeIfNeeded()
-            val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            val extractor = ServiceList.YouTube.getStreamExtractor(
+                "https://www.youtube.com/watch?v=$videoId"
+            )
             extractor.fetchPage()
             val muxed = extractor.videoStreams.filter { !it.isVideoOnly && !it.content.isNullOrBlank() }
             val chosen = muxed.filter { it.height <= maxHeight }.maxByOrNull { it.height }

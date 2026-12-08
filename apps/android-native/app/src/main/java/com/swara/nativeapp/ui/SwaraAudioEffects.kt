@@ -22,6 +22,11 @@ fun SwaraViewModel.setSoundStyle(style: String) {
     controller?.setPlaybackParameters(PlaybackParameters(rate, rate))
     SwaraPlaybackService.applyRoomReverb(rev)
     SwaraPlaybackService.setSpatial8D(style == "8D")
+    prefs.edit()
+        .putString("sound_style", style)
+        .putFloat("playback_speed", rate)
+        .putFloat("playback_pitch", rate)
+        .apply()
     val styleEq =
         when (style) {
             "Lo-fi" -> listOf(4f, 3f, 0f, -2f, -4f)
@@ -40,6 +45,10 @@ fun SwaraViewModel.setSoundStyle(style: String) {
 fun SwaraViewModel.setVinylRate(rate: Float) {
     val r = rate.coerceIn(0.6f, 1.6f)
     controller?.setPlaybackParameters(PlaybackParameters(r, r))
+    prefs.edit().putString(
+        "sound_style",
+        "Custom"
+    ).putFloat("playback_speed", r).putFloat("playback_pitch", r).apply()
     _ui.update { it.copy(soundStyle = "Custom", speed = r, pitch = r) }
 }
 
@@ -57,6 +66,10 @@ fun SwaraViewModel.setPlaybackParams(speed: Float, pitch: Float) {
     val s = speed.coerceIn(0.5f, 2.0f)
     val p = pitch.coerceIn(0.5f, 2.0f)
     controller?.setPlaybackParameters(PlaybackParameters(s, p))
+    prefs.edit().putString(
+        "sound_style",
+        "Custom"
+    ).putFloat("playback_speed", s).putFloat("playback_pitch", p).apply()
     _ui.update { it.copy(soundStyle = "Custom", speed = s, pitch = p) }
 }
 
@@ -68,9 +81,39 @@ fun SwaraViewModel.setPlayerVolume(vol: Float) {
 }
 
 fun SwaraViewModel.selectEqPreset(presetId: String) {
-    val preset = BUILTIN_EQ_PRESETS.find { it.id == presetId } ?: return
+    val preset = (BUILTIN_EQ_PRESETS + _ui.value.customEqPresets).find { it.id == presetId } ?: return
     _ui.update { it.copy(activeEqId = preset.id, eqBands = preset.bandsDb) }
     SwaraPlaybackService.applyEqualizerBands(preset.bandsDb)
+}
+
+fun SwaraViewModel.saveCustomEqPreset(name: String) {
+    val clean = name.trim().take(28)
+    if (clean.isBlank()) return
+    val preset = com.swara.nativeapp.model.EqPreset(
+        id = "ceq_${System.currentTimeMillis()}",
+        name = clean,
+        bandsDb = _ui.value.eqBands.toList()
+    )
+    val next = _ui.value.customEqPresets + preset
+    prefs.edit().putString(
+        "custom_eq_presets",
+        com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)
+    ).apply()
+    _ui.update { it.copy(customEqPresets = next, activeEqId = preset.id) }
+}
+
+fun SwaraViewModel.deleteCustomEqPreset(id: String) {
+    val next = _ui.value.customEqPresets.filterNot { it.id == id }
+    prefs.edit().putString(
+        "custom_eq_presets",
+        com.swara.nativeapp.data.SwaraMediaEnhancements.encodeEqPresets(next)
+    ).apply()
+    _ui.update { st ->
+        st.copy(
+            customEqPresets = next,
+            activeEqId = if (st.activeEqId == id) "custom" else st.activeEqId
+        )
+    }
 }
 
 fun SwaraViewModel.setEqBand(index: Int, gainDb: Float) {
@@ -80,10 +123,43 @@ fun SwaraViewModel.setEqBand(index: Int, gainDb: Float) {
 }
 
 fun SwaraViewModel.setCrossfadeSeconds(seconds: Int) {
-    val s = seconds.coerceIn(0, 10)
+    val s = seconds.coerceIn(0, 12)
     prefs.edit().putInt("crossfade_sec", s).apply()
     SwaraPlaybackService.crossfadeSeconds = s
     _ui.update { it.copy(crossfadeSeconds = s) }
+}
+
+fun SwaraViewModel.setAutomix(enabled: Boolean) {
+    prefs.edit().putBoolean("automix_enabled", enabled).apply()
+    SwaraPlaybackService.automixEnabled = enabled
+    _ui.update { it.copy(automixEnabled = enabled) }
+    if (enabled && _ui.value.crossfadeSeconds == 0) {
+        setCrossfadeSeconds(4)
+    }
+}
+
+fun SwaraViewModel.setBitPerfectUsb(enabled: Boolean) {
+    prefs.edit().putBoolean("bit_perfect_usb", enabled).apply()
+    SwaraPlaybackService.applyBitPerfectUsb(enabled)
+    _ui.update { it.copy(bitPerfectUsbEnabled = enabled) }
+}
+
+fun SwaraViewModel.setLosslessModuleUrl(url: String) {
+    val clean = url.trim()
+    prefs.edit().putString("lossless_module_url", clean).apply()
+    SwaraPlaybackService.losslessModuleUrl = clean
+    SwaraPlaybackService.clearStreamCache()
+    _ui.update { it.copy(losslessModuleUrl = clean) }
+}
+
+fun SwaraViewModel.setNetworkAudioQuality(wifiQuality: String, mobileQuality: String) {
+    prefs.edit()
+        .putString("audio_quality_wifi", wifiQuality)
+        .putString("audio_quality_mobile", mobileQuality)
+        .apply()
+    SwaraPlaybackService.audioQualityWifi = wifiQuality
+    SwaraPlaybackService.audioQualityMobile = mobileQuality
+    _ui.update { it.copy(audioQualityWifi = wifiQuality, audioQualityMobile = mobileQuality) }
 }
 
 fun SwaraViewModel.setSkipSilence(enabled: Boolean) {
@@ -102,4 +178,10 @@ fun SwaraViewModel.setSponsorBlock(enabled: Boolean) {
     prefs.edit().putBoolean("sponsor_block", enabled).apply()
     SwaraPlaybackService.sponsorBlockEnabled = enabled
     _ui.update { it.copy(sponsorBlockEnabled = enabled) }
+}
+
+fun SwaraViewModel.setAudioOffload(enabled: Boolean) {
+    prefs.edit().putBoolean("audio_offload", enabled).apply()
+    SwaraPlaybackService.applyAudioOffload(enabled)
+    _ui.update { it.copy(audioOffloadEnabled = enabled) }
 }

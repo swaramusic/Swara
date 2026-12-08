@@ -76,6 +76,7 @@ data class SwaraUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val activeEqId: String = "flat",
     val eqBands: List<Float> = listOf(0f, 0f, 0f, 0f, 0f),
+    val customEqPresets: List<com.swara.nativeapp.model.EqPreset> = emptyList(),
     val speed: Float = 1.0f,
     val pitch: Float = 1.0f,
     val reverbPct: Int = 0,
@@ -117,10 +118,23 @@ data class SwaraUiState(
     val sponsorBlockEnabled: Boolean = true,
     val listenBrainzEnabled: Boolean = false,
     val listenBrainzToken: String = "",
+    val lastFmEnabled: Boolean = false,
+    val lastFmApiKey: String = "",
+    val lastFmApiSecret: String = "",
+    val lastFmSessionKey: String = "",
+    val autoDownloadLikedWifi: Boolean = false,
     val contentFilterMode: String = "all",
     val filterAiContent: Boolean = false,
     val videoModeEnabled: Boolean = false,
     val videoMaxHeight: Int = 720,
+    val automixEnabled: Boolean = false,
+    val bitPerfectUsbEnabled: Boolean = false,
+    val losslessModuleUrl: String = "",
+    val audioQualityWifi: String = "high",
+    val audioQualityMobile: String = "medium",
+    val dynamicCoverColorArgb: Int? = null,
+    val audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry(),
+    val audioOffloadEnabled: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -218,9 +232,46 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 listenBrainzToken = (prefs.getString("listenbrainz_token", "") ?: "").also {
                     SwaraPlaybackService.listenBrainzToken = it
                 },
+                lastFmEnabled = prefs.getBoolean("lastfm_enabled", false).also {
+                    SwaraPlaybackService.lastFmEnabled = it
+                },
+                lastFmApiKey = (prefs.getString("lastfm_api_key", "") ?: "").also {
+                    SwaraPlaybackService.lastFmApiKey = it
+                },
+                lastFmApiSecret = (prefs.getString("lastfm_api_secret", "") ?: "").also {
+                    SwaraPlaybackService.lastFmApiSecret = it
+                },
+                lastFmSessionKey = (prefs.getString("lastfm_sk", "") ?: "").also {
+                    SwaraPlaybackService.lastFmSessionKey = it
+                },
+                autoDownloadLikedWifi = prefs.getBoolean("auto_dl_liked_wifi", false),
+                customEqPresets = com.swara.nativeapp.data.SwaraMediaEnhancements.decodeEqPresets(
+                    prefs.getString("custom_eq_presets", "[]") ?: "[]"
+                ),
+                automixEnabled = prefs.getBoolean("automix_enabled", false).also {
+                    SwaraPlaybackService.automixEnabled = it
+                },
+                bitPerfectUsbEnabled = prefs.getBoolean("bit_perfect_usb", false).also {
+                    SwaraPlaybackService.bitPerfectUsbEnabled = it
+                },
+                losslessModuleUrl = (prefs.getString("lossless_module_url", "") ?: "").also {
+                    SwaraPlaybackService.losslessModuleUrl = it
+                },
+                audioQualityWifi = (prefs.getString("audio_quality_wifi", "high") ?: "high").also {
+                    SwaraPlaybackService.audioQualityWifi = it
+                },
+                audioQualityMobile = (prefs.getString("audio_quality_mobile", "medium") ?: "medium").also {
+                    SwaraPlaybackService.audioQualityMobile = it
+                },
                 contentFilterMode = prefs.getString("content_filter_mode", "all") ?: "all",
                 filterAiContent = prefs.getBoolean("filter_ai_content", false),
-                downloadTreeUri = prefs.getString("download_tree_uri", "") ?: ""
+                downloadTreeUri = prefs.getString("download_tree_uri", "") ?: "",
+                audioOffloadEnabled = prefs.getBoolean("audio_offload", false).also {
+                    SwaraPlaybackService.audioOffloadEnabled = it
+                },
+                speed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f),
+                pitch = prefs.getFloat("playback_pitch", 1.0f).coerceIn(0.5f, 2.0f),
+                soundStyle = prefs.getString("sound_style", "Normal") ?: "Normal"
             )
         )
     val ui: StateFlow<SwaraUiState> = _ui.asStateFlow()
@@ -236,7 +287,22 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     private var unshuffledQueue: List<Track> = emptyList()
 
     init {
-        _ui.update { it.copy(topSongs = loadTopSongs(), searchHistory = loadSearchHistory()) }
+        val savedQueue = loadTrackList("saved_queue_tracks")
+        val savedIdx = prefs.getInt(
+            "saved_queue_idx",
+            0
+        ).coerceIn(0, (savedQueue.size - 1).coerceAtLeast(0))
+        val savedPos = prefs.getLong("saved_queue_pos", 0L).coerceAtLeast(0L)
+        _ui.update {
+            it.copy(
+                topSongs = loadTopSongs(),
+                searchHistory = loadSearchHistory(),
+                queue = savedQueue,
+                currentIndex = savedIdx,
+                currentTrack = savedQueue.getOrNull(savedIdx)
+            )
+        }
+        if (savedPos > 0L) _progress.value = savedPos to (savedQueue.getOrNull(savedIdx)?.durationMs ?: 0L)
         SwaraPlaybackService.dynamicIslandEnabled = _ui.value.dynamicIslandEnabled
         connectMediaController()
         loadHome()
@@ -259,6 +325,18 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val mc = future.get()
                     controller = mc
+                    val st = _ui.value
+                    if (st.speed != 1.0f || st.pitch != 1.0f) {
+                        mc.setPlaybackParameters(
+                            androidx.media3.common.PlaybackParameters(st.speed, st.pitch)
+                        )
+                    }
+                    if (mc.mediaItemCount == 0 && st.queue.isNotEmpty()) {
+                        val savedIdx = st.currentIndex.coerceIn(0, st.queue.lastIndex)
+                        val savedPos = prefs.getLong("saved_queue_pos", 0L).coerceAtLeast(0L)
+                        mc.setMediaItems(st.queue.map { it.toMediaItem() }, savedIdx, savedPos)
+                        mc.prepare()
+                    }
                     syncFromPlayer(mc)
                     mc.addListener(
                         object : Player.Listener {
@@ -296,11 +374,14 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                         if (pos != _progress.value.first || dur != _progress.value.second) {
                             _progress.value = pos to dur
                         }
-                        if (++tick % 10 == 0 && dur > 600_000L) {
-                            val tid = mc.currentMediaItem?.mediaId
-                            if (!tid.isNullOrBlank()) {
-                                val saved = if (pos in 15_000L..(dur - 15_000L)) pos else 0L
-                                prefs.edit().putLong("resume_pos_$tid", saved).apply()
+                        if (++tick % 10 == 0) {
+                            prefs.edit().putLong("saved_queue_pos", pos).apply()
+                            if (dur > 600_000L) {
+                                val tid = mc.currentMediaItem?.mediaId
+                                if (!tid.isNullOrBlank()) {
+                                    val saved = if (pos in 15_000L..(dur - 15_000L)) pos else 0L
+                                    prefs.edit().putLong("resume_pos_$tid", saved).apply()
+                                }
                             }
                         }
                     }
@@ -722,7 +803,9 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         val clean = videoId.trim()
         if (!safeIdRegex.matches(clean)) return
         viewModelScope.launch {
-            val hit = runCatching { yt.searchTracks(clean, hl = _ui.value.language, gl = _ui.value.country).firstOrNull() }.getOrNull()
+            val hit = runCatching {
+                yt.searchTracks(clean, hl = _ui.value.language, gl = _ui.value.country).firstOrNull()
+            }.getOrNull()
                 ?: Track(clean, "Swara Track", "YouTube Music", "https://i.ytimg.com/vi/$clean/hqdefault.jpg")
             repeat(20) { if (controller == null) delay(250) }
             playFromList(listOf(hit), 0)
@@ -764,11 +847,20 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             out.add(UserPlaylist("smart_top", "Most Played", top, top.first().artworkUrl))
         }
         if (st.recentTracks.isNotEmpty()) {
-            out.add(UserPlaylist("smart_recent", "Recently Played", st.recentTracks, st.recentTracks.first().artworkUrl))
+            out.add(
+                UserPlaylist(
+                    "smart_recent",
+                    "Recently Played",
+                    st.recentTracks,
+                    st.recentTracks.first().artworkUrl
+                )
+            )
         }
         val offline = (st.downloadedTracks + st.localTracks).distinctBy { it.id }
         if (offline.isNotEmpty()) {
-            out.add(UserPlaylist("smart_offline", "Offline Ready", offline, offline.first().artworkUrl))
+            out.add(
+                UserPlaylist("smart_offline", "Offline Ready", offline, offline.first().artworkUrl)
+            )
         }
         return out
     }
@@ -781,7 +873,15 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
         _ui.update { it.copy(errorMessage = null) }
-        val startMs = if (tracks.size == 1) prefs.getLong("resume_pos_${tracks[0].id}", 0L).coerceAtLeast(0L) else 0L
+        tracks.forEach { SwaraPlaybackService.registerTrackMeta(it.id, it.title, it.artist) }
+        val startMs = if (tracks.size == 1) {
+            prefs.getLong(
+                "resume_pos_${tracks[0].id}",
+                0L
+            ).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         mc.setMediaItems(tracks.map { it.toMediaItem() }, index, startMs)
         mc.prepare()
         mc.play()
@@ -856,6 +956,13 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         val queue = (0 until mc.mediaItemCount).map { mc.getMediaItemAt(it).toTrack() }
         val current = mc.currentMediaItem?.toTrack()
         val dur = mc.duration.coerceAtLeast(0L)
+        if (queue.isNotEmpty()) {
+            saveTrackList("saved_queue_tracks", queue.take(80))
+            prefs.edit().putInt(
+                "saved_queue_idx",
+                mc.currentMediaItemIndex.coerceAtLeast(0)
+            ).apply()
+        }
         _ui.update {
             it.copy(
                 queue = queue,
@@ -869,6 +976,30 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (current != null && current.id != lastLyricsTrackId) {
             lastLyricsTrackId = current.id
+            if (current.artworkUrl.isNotBlank()) {
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val req = okhttp3.Request.Builder().url(current.artworkUrl).build()
+                    val bmp = runCatching {
+                        dlClient.newCall(req).execute().use { res ->
+                            if (!res.isSuccessful) {
+                                null
+                            } else {
+                                res.body?.byteStream()?.let {
+                                    android.graphics.BitmapFactory.decodeStream(it)
+                                }
+                            }
+                        }
+                    }.getOrNull()
+                    val dom = bmp?.let {
+                        com.swara.nativeapp.data.SwaraHiResAudio.extractDominantColor(
+                            it
+                        )
+                    }
+                    if (dom != null && _ui.value.currentTrack?.id == current.id) {
+                        _ui.update { it.copy(dynamicCoverColorArgb = dom) }
+                    }
+                }
+            }
             val updatedRecent = (
                 listOf(current) + _ui.value.recentTracks.filterNot {
                     it.id == current.id
@@ -912,6 +1043,9 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             sleepEndTrackId = null
             _ui.update { it.copy(sleepAtEndOfTrack = false) }
             mc.pause()
+        }
+        if (_ui.value.audioTelemetry != SwaraPlaybackService.latestTelemetry) {
+            _ui.update { it.copy(audioTelemetry = SwaraPlaybackService.latestTelemetry) }
         }
         if (_ui.value.listenIsHost && _ui.value.listenRoomCode != null) {
             broadcastRoomState(current, mc.currentPosition, mc.isPlaying)
@@ -980,6 +1114,35 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         SwaraPlaybackService.listenBrainzEnabled = enabled
         SwaraPlaybackService.listenBrainzToken = clean
         _ui.update { it.copy(listenBrainzEnabled = enabled, listenBrainzToken = clean) }
+    }
+
+    fun setLastFm(enabled: Boolean, apiKey: String, apiSecret: String, sessionKey: String) {
+        val k = apiKey.trim()
+        val s = apiSecret.trim()
+        val sk = sessionKey.trim()
+        prefs.edit()
+            .putBoolean("lastfm_enabled", enabled)
+            .putString("lastfm_api_key", k)
+            .putString("lastfm_api_secret", s)
+            .putString("lastfm_sk", sk)
+            .apply()
+        SwaraPlaybackService.lastFmEnabled = enabled
+        SwaraPlaybackService.lastFmApiKey = k
+        SwaraPlaybackService.lastFmApiSecret = s
+        SwaraPlaybackService.lastFmSessionKey = sk
+        _ui.update {
+            it.copy(
+                lastFmEnabled = enabled,
+                lastFmApiKey = k,
+                lastFmApiSecret = s,
+                lastFmSessionKey = sk
+            )
+        }
+    }
+
+    fun setAutoDownloadLikedWifi(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_dl_liked_wifi", enabled).apply()
+        _ui.update { it.copy(autoDownloadLikedWifi = enabled) }
     }
 
     fun setContentFilterMode(mode: String) {
@@ -1051,6 +1214,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleLike(track: Track) {
+        val wasLiked = _ui.value.likedTracks.any { it.id == track.id }
         _ui.update { st ->
             val exists = st.likedTracks.any { it.id == track.id }
             val next = if (exists) {
@@ -1063,7 +1227,21 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             st.copy(likedTracks = next)
         }
         saveTrackList("liked", _ui.value.likedTracks)
+        if (!wasLiked && _ui.value.autoDownloadLikedWifi &&
+            _ui.value.downloadedTracks.none { it.id == track.id } &&
+            isOnWifi()
+        ) {
+            downloadTrack(track)
+        }
     }
+
+    private fun isOnWifi(): Boolean = runCatching {
+        val cm = getApplication<Application>().getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    }.getOrDefault(false)
 
     internal fun saveTrackList(key: String, list: List<Track>) {
         db.saveTrackList(key, list)

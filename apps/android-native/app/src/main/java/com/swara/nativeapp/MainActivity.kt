@@ -29,6 +29,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,8 +145,15 @@ class MainActivity : ComponentActivity() {
 internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
     val state by vm.ui.collectAsState()
     val isCustom = state.accentId == "custom"
+    val isArtworkAccent = state.accentId == "artwork"
     val accent = BUILTIN_ACCENTS.find { it.id == state.accentId } ?: BUILTIN_ACCENTS.first()
-    val primaryColor = if (isCustom) Color(state.customAccentHex) else Color(accent.primaryHex)
+    val primaryColor = when {
+        isArtworkAccent && state.dynamicCoverColorArgb != null -> Color(
+            state.dynamicCoverColorArgb!!
+        )
+        isCustom -> Color(state.customAccentHex)
+        else -> Color(accent.primaryHex)
+    }
     val isLight = state.themeMode == "light"
     val bgColor = when (state.themeMode) {
         "light" -> Color(0xFFF2F1E8) // Putih Pasir Hangat
@@ -1107,6 +1116,17 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 sponsorBlockEnabled = state.sponsorBlockEnabled,
                                 listenBrainzEnabled = state.listenBrainzEnabled,
                                 listenBrainzToken = state.listenBrainzToken,
+                                lastFmEnabled = state.lastFmEnabled,
+                                lastFmApiKey = state.lastFmApiKey,
+                                lastFmApiSecret = state.lastFmApiSecret,
+                                lastFmSessionKey = state.lastFmSessionKey,
+                                autoDownloadLikedWifi = state.autoDownloadLikedWifi,
+                                automixEnabled = state.automixEnabled,
+                                bitPerfectUsbEnabled = state.bitPerfectUsbEnabled,
+                                losslessModuleUrl = state.losslessModuleUrl,
+                                audioQualityWifi = state.audioQualityWifi,
+                                audioQualityMobile = state.audioQualityMobile,
+                                audioOffloadEnabled = state.audioOffloadEnabled,
                                 contentFilterMode = state.contentFilterMode,
                                 filterAiContent = state.filterAiContent,
                                 sleepRemainingSec = state.sleepTimerRemainingSec,
@@ -1121,10 +1141,23 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 onToggleSponsorBlock = { vm.setSponsorBlock(it) },
                                 onToggleTranslateLyrics = { vm.setTranslateLyrics(it) },
                                 onSaveListenBrainz = { en, tok -> vm.setListenBrainz(en, tok) },
+                                onSaveLastFm = { en, k, s, sk -> vm.setLastFm(en, k, s, sk) },
+                                onToggleAutoDownloadLikedWifi = { vm.setAutoDownloadLikedWifi(it) },
+                                onToggleAutomix = { vm.setAutomix(it) },
+                                onToggleBitPerfectUsb = { vm.setBitPerfectUsb(it) },
+                                onSaveLosslessModuleUrl = { vm.setLosslessModuleUrl(it) },
+                                onSelectNetworkQuality = { w, m ->
+                                    vm.setNetworkAudioQuality(
+                                        w,
+                                        m
+                                    )
+                                },
+                                onToggleAudioOffload = { vm.setAudioOffload(it) },
                                 onSelectContentFilter = { vm.setContentFilterMode(it) },
                                 onToggleFilterAiContent = { vm.setFilterAiContent(it) },
                                 onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },
                                 onImportBackup = { uri, cb -> vm.importBackupFromUri(uri, cb) },
+                                onScanQrSync = { raw, cb -> vm.syncLibraryWithDesktop(raw, cb) },
                                 onSelectAccent = { vm.setAccent(it) },
                                 onSelectCustomAccent = { vm.setCustomAccent(it) },
                                 onSelectCountry = { vm.setCountry(it) },
@@ -1487,6 +1520,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                             ) {
                                 val curTrack = state.currentTrack
                                 if (curTrack != null) {
+                                    var miniDragX by remember { mutableFloatStateOf(0f) }
                                     Surface(
                                         color = liquidGlassBg,
                                         shape = RoundedCornerShape(30.dp),
@@ -1494,11 +1528,29 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                             1.2.dp,
                                             liquidGlassBorder
                                         ),
-                                        modifier = Modifier.fillMaxWidth().clip(
-                                            RoundedCornerShape(30.dp)
-                                        ).clickable {
-                                            showFullscreen = true
-                                        }
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .graphicsLayer { translationX = miniDragX }
+                                            .pointerInput(curTrack.id) {
+                                                detectHorizontalDragGestures(
+                                                    onDragEnd = {
+                                                        if (miniDragX < -90f) {
+                                                            vm.playNext()
+                                                        } else if (miniDragX > 90f) {
+                                                            vm.playPrevious()
+                                                        }
+                                                        miniDragX = 0f
+                                                    },
+                                                    onDragCancel = { miniDragX = 0f },
+                                                    onHorizontalDrag = { _, dragAmount ->
+                                                        miniDragX = (miniDragX + dragAmount).coerceIn(-160f, 160f)
+                                                    }
+                                                )
+                                            }
+                                            .clip(RoundedCornerShape(30.dp))
+                                            .clickable {
+                                                showFullscreen = true
+                                            }
                                     ) {
                                         Column {
                                             Row(
@@ -2118,7 +2170,10 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         bandsDb = state.eqBands,
                         primaryColor = primaryColor,
                         onSelectPreset = { vm.selectEqPreset(it) },
-                        onChangeBand = { idx, db -> vm.setEqBand(idx, db) }
+                        onChangeBand = { idx, db -> vm.setEqBand(idx, db) },
+                        customPresets = state.customEqPresets,
+                        onSaveCustomPreset = { vm.saveCustomEqPreset(it) },
+                        onDeleteCustomPreset = { vm.deleteCustomEqPreset(it) }
                     )
                 }
             }
@@ -2289,7 +2344,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         playerController = vm.mediaController,
                         onToggleVideoMode = { vm.setVideoMode(it) },
                         onSelectVideoHeight = { vm.setVideoMaxHeight(it) },
-                        onMoveQueueItem = { from, to -> vm.moveQueueItem(from, to) }
+                        onMoveQueueItem = { from, to -> vm.moveQueueItem(from, to) },
+                        audioTelemetry = state.audioTelemetry
                     )
                 }
             }
@@ -2508,7 +2564,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         primaryColor = primaryColor,
                         onCreateRoom = { vm.createListenRoom() },
                         onJoinRoom = { vm.joinListenRoom(it) },
-                        onLeaveRoom = { vm.leaveListenRoom() }
+                        onLeaveRoom = { vm.leaveListenRoom() },
+                        onScanQrSync = { raw, cb -> vm.syncLibraryWithDesktop(raw, cb) }
                     )
                 }
             }

@@ -27,7 +27,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREV, ACTION_SHUFFLE, ACTION_REPEAT -> {
+            ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREV, ACTION_SHUFFLE, ACTION_REPEAT, ACTION_TOGGLE_LIKE -> {
                 val svcIntent = Intent(context, SwaraPlaybackService::class.java).apply {
                     action = intent.action
                 }
@@ -42,6 +42,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
         const val ACTION_PREV = "com.swara.nativeapp.widget.PREV"
         const val ACTION_SHUFFLE = "com.swara.nativeapp.widget.SHUFFLE"
         const val ACTION_REPEAT = "com.swara.nativeapp.widget.REPEAT"
+        const val ACTION_TOGGLE_LIKE = "com.swara.nativeapp.widget.TOGGLE_LIKE"
 
         @Volatile private var lastTitle: String = "Swara Music"
 
@@ -59,6 +60,8 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
 
         @Volatile private var lastDurMs: Long = 0L
 
+        @Volatile private var lastIsLiked: Boolean = false
+
         fun refreshWithSettings(context: Context) {
             updateAllWidgets(
                 context,
@@ -69,7 +72,8 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                 lastShuffle,
                 lastRepeat,
                 lastPosMs,
-                lastDurMs
+                lastDurMs,
+                lastIsLiked
             )
         }
 
@@ -82,7 +86,8 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             shuffleEnabled: Boolean = lastShuffle,
             repeatMode: Int = lastRepeat,
             posMs: Long = lastPosMs,
-            durMs: Long = lastDurMs
+            durMs: Long = lastDurMs,
+            isLiked: Boolean = lastIsLiked
         ) {
             lastTitle = title.ifBlank { "Swara Music" }
             lastArtist = artist.ifBlank { "Swara" }
@@ -91,6 +96,7 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             lastRepeat = repeatMode
             lastPosMs = posMs.coerceAtLeast(0L)
             lastDurMs = durMs.coerceAtLeast(0L)
+            lastIsLiked = isLiked
             if (artwork != null) {
                 lastArtBitmap = Bitmap.createScaledBitmap(artwork, 180, 180, true)
             }
@@ -289,6 +295,17 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
                         )
                         setInt(R.id.widget_shuffle, "setAlpha", if (lastShuffle) 255 else 130)
                         setInt(R.id.widget_repeat, "setAlpha", if (lastRepeat != 0) 255 else 130)
+                        if (sp.cls == SwaraLargeWidgetProvider::class.java) {
+                            setViewVisibility(R.id.widget_like, View.VISIBLE)
+                            setImageViewResource(
+                                R.id.widget_like,
+                                if (lastIsLiked) R.drawable.ic_widget_heart_filled else R.drawable.ic_widget_heart_outline
+                            )
+                            setOnClickPendingIntent(
+                                R.id.widget_like,
+                                actionPendingIntent(context, ACTION_TOGGLE_LIKE, 17)
+                            )
+                        }
                     }
 
                     if (sp.hasProgress) {
