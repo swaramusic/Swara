@@ -135,8 +135,6 @@ data class SwaraUiState(
     val dynamicCoverColorArgb: Int? = null,
     val audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry(),
     val audioOffloadEnabled: Boolean = false,
-    val ytCookie: String = "",
-    val isSyncingYtLibrary: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -273,10 +271,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 speed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f),
                 pitch = prefs.getFloat("playback_pitch", 1.0f).coerceIn(0.5f, 2.0f),
-                soundStyle = prefs.getString("sound_style", "Normal") ?: "Normal",
-                ytCookie = (prefs.getString("yt_music_cookie", "") ?: "").also {
-                    yt.cookie = it
-                }
+                soundStyle = prefs.getString("sound_style", "Normal") ?: "Normal"
             )
         )
     val ui: StateFlow<SwaraUiState> = _ui.asStateFlow()
@@ -1287,59 +1282,6 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() {
         _ui.update { it.copy(errorMessage = null) }
-    }
-
-    fun setYtMusicCookie(rawCookie: String) {
-        val clean = rawCookie.trim()
-        prefs.edit().putString("yt_music_cookie", clean).apply()
-        yt.cookie = clean
-        _ui.update { it.copy(ytCookie = clean) }
-        if (clean.isNotBlank()) syncYtMusicLibrary()
-    }
-
-    fun logoutYtMusic() {
-        prefs.edit().remove("yt_music_cookie").apply()
-        yt.cookie = ""
-        android.webkit.CookieManager.getInstance().removeAllCookies(null)
-        _ui.update { it.copy(ytCookie = "") }
-    }
-
-    fun syncYtMusicLibrary() {
-        if (_ui.value.ytCookie.isBlank() || _ui.value.isSyncingYtLibrary) return
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            _ui.update { it.copy(isSyncingYtLibrary = true) }
-            runCatching {
-                val liked = yt.fetchLikedTracks(_ui.value.language, _ui.value.country)
-                if (liked.isNotEmpty()) {
-                    val curLiked = _ui.value.likedTracks.toMutableList()
-                    val existingIds = curLiked.map { it.id }.toMutableSet()
-                    liked.forEach { t ->
-                        if (existingIds.add(t.id)) curLiked.add(t)
-                    }
-                    saveTrackList("liked_tracks", curLiked)
-                    _ui.update { it.copy(likedTracks = curLiked) }
-                }
-                val pls = yt.fetchAccountPlaylists(_ui.value.language, _ui.value.country)
-                pls.take(15).forEach { (pid, title) ->
-                    val tracks = yt.fetchPlaylistTracks(
-                        "VL$pid",
-                        _ui.value.language,
-                        _ui.value.country
-                    )
-                    if (tracks.isNotEmpty()) {
-                        val existingPl = _ui.value.playlists.firstOrNull { it.name == title }
-                        if (existingPl == null) {
-                            createPlaylist(title)
-                            val created = _ui.value.playlists.lastOrNull { it.name == title }
-                            if (created != null) {
-                                tracks.forEach { addTrackToPlaylist(created.id, it) }
-                            }
-                        }
-                    }
-                }
-            }
-            _ui.update { it.copy(isSyncingYtLibrary = false) }
-        }
     }
 
     override fun onCleared() {

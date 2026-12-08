@@ -39,9 +39,6 @@ class YouTubeMusicClient {
     @Volatile
     private var vrBlocked = false
 
-    @Volatile
-    var cookie: String = ""
-
     init {
         initNewPipeIfNeeded()
     }
@@ -1178,85 +1175,10 @@ class YouTubeMusicClient {
             .header("Content-Type", "application/json")
             .header("Origin", "https://music.youtube.com")
             .header("Referer", "https://music.youtube.com/")
-        val ck = cookie.trim()
-        if (ck.isNotBlank() && url.startsWith(API)) {
-            reqBuilder.header("Cookie", ck)
-            buildSapisidHash(ck)?.let { auth ->
-                reqBuilder.header("Authorization", auth)
-                reqBuilder.header("X-Origin", "https://music.youtube.com")
-            }
-        }
         client.newCall(reqBuilder.build()).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             return if (raw.isBlank()) JSONObject() else JSONObject(raw)
         }
-    }
-
-    internal fun buildSapisidHash(
-        rawCookie: String,
-        origin: String = "https://music.youtube.com"
-    ): String? {
-        val sapisid = rawCookie.split(";")
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("SAPISID=") || it.startsWith("__Secure-3PAPISID=") }
-            ?.substringAfter("=")
-            ?.trim()
-            ?: return null
-        if (sapisid.isBlank()) return null
-        val ts = System.currentTimeMillis() / 1000L
-        val digest = java.security.MessageDigest.getInstance("SHA-1")
-            .digest("$ts $sapisid $origin".toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return "SAPISIDHASH ${ts}_$hex"
-    }
-
-    suspend fun fetchLikedTracks(hl: String = "id", gl: String = "ID"): List<Track> =
-        withContext(Dispatchers.IO) {
-            if (cookie.isBlank()) return@withContext emptyList()
-            fetchPlaylistTracks("VLLM", hl, gl)
-        }
-
-    suspend fun fetchAccountPlaylists(
-        hl: String = "id",
-        gl: String = "ID"
-    ): List<Pair<String, String>> = withContext(Dispatchers.IO) {
-        if (cookie.isBlank()) return@withContext emptyList()
-        val payload = JSONObject().apply {
-            put("browseId", "FEmusic_liked_playlists")
-            put("context", webRemixContext(hl, gl))
-        }
-        val root = runCatching { postJson("$API/browse?prettyPrint=false", payload) }.getOrNull()
-            ?: return@withContext emptyList()
-        val out = mutableListOf<Pair<String, String>>()
-        val stack = ArrayDeque<Any>()
-        stack.add(root)
-        while (stack.isNotEmpty() && out.size < 40) {
-            when (val cur = stack.removeFirst()) {
-                is JSONObject -> {
-                    val twoRow = cur.optJSONObject("musicTwoRowItemRenderer")
-                    if (twoRow != null) {
-                        val browseId = twoRow.optJSONObject("navigationEndpoint")
-                            ?.optJSONObject("browseEndpoint")
-                            ?.optString("browseId")
-                            ?.trim().orEmpty()
-                        val title = twoRow.optJSONObject("title")
-                            ?.optJSONArray("runs")
-                            ?.optJSONObject(0)
-                            ?.optString("text")
-                            ?.trim().orEmpty()
-                        if (browseId.startsWith("VL") && browseId != "VLLM" && title.isNotBlank()) {
-                            out.add(browseId.removePrefix("VL") to title)
-                        }
-                    }
-                    val keys = cur.keys()
-                    while (keys.hasNext()) stack.add(cur.get(keys.next()))
-                }
-                is JSONArray -> {
-                    for (i in 0 until cur.length()) stack.add(cur.get(i))
-                }
-            }
-        }
-        out.distinctBy { it.first }
     }
 
     private fun collectTracksRecursive(node: Any?, out: MutableList<Track>, limit: Int) {

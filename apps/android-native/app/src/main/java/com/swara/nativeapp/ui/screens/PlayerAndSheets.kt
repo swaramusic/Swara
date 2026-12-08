@@ -1507,9 +1507,19 @@ internal fun ListenTogetherSheetContent(
     primaryColor: Color,
     onCreateRoom: () -> Unit,
     onJoinRoom: (String) -> Unit,
-    onLeaveRoom: () -> Unit
+    onLeaveRoom: () -> Unit,
+    onScanQrSync: (String, (String) -> Unit) -> Unit = { _, _ -> }
 ) {
     var joinInput by remember { mutableStateOf("") }
+    var syncStatus by remember { mutableStateOf<String?>(null) }
+    val qrLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        com.journeyapps.barcodescanner.ScanContract()
+    ) { result ->
+        val raw = result.contents
+        if (!raw.isNullOrBlank()) {
+            onScanQrSync(raw) { syncStatus = it }
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1571,6 +1581,25 @@ internal fun ListenTogetherSheetContent(
             ) {
                 Text("Gabung ke Ruang", color = Color.White)
             }
+        }
+        HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
+        OutlinedButton(
+            onClick = {
+                val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
+                    setPrompt("Arahkan kamera ke QR Code di Swara Desktop")
+                    setBeepEnabled(false)
+                    setOrientationLocked(false)
+                }
+                qrLauncher.launch(opts)
+            },
+            shape = RoundedCornerShape(50),
+            border = androidx.compose.foundation.BorderStroke(1.dp, primaryColor.copy(alpha = 0.7f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Scan QR Sync Library ke Desktop", color = TextInk, fontWeight = FontWeight.SemiBold)
+        }
+        syncStatus?.let { msg ->
+            Text(msg, fontSize = 11.sp, color = primaryColor)
         }
         Spacer(Modifier.height(10.dp))
     }
