@@ -873,11 +873,17 @@ internal fun FullscreenPlayerOverlay(
                                         audioTelemetry.isLossless -> "Lossless"
                                         else -> "Lossy Stream"
                                     }
+                                    val bitPath = if (audioTelemetry.isBitPerfectActive) {
+                                        "USB Exclusive Bit-Perfect"
+                                    } else {
+                                        "Android AudioMixer"
+                                    }
                                     Text(
-                                        "$tier • ${audioTelemetry.sourceLabel} • ${audioTelemetry.channels}ch • ${audioTelemetry.sampleRateHz} Hz",
+                                        "$tier \u2022 ${audioTelemetry.sourceLabel} \u2192 ${audioTelemetry.codec} (${audioTelemetry.bitDepth}b/${audioTelemetry.sampleRateHz}Hz) \u2192 $bitPath \u2192 ${audioTelemetry.outputDevice}",
                                         fontSize = 10.sp,
                                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                        color = primaryColor.copy(alpha = 0.9f)
+                                        color = primaryColor.copy(alpha = 0.9f),
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }

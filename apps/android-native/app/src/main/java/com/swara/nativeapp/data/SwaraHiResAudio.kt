@@ -203,6 +203,22 @@ object SwaraHiResAudio {
         return "Speaker" to false
     }
 
+    fun describeSpatialAudioStatus(context: Context): Pair<Boolean, String> {
+        if (Build.VERSION.SDK_INT < 32) {
+            return false to "Perlu Android 12L+ untuk deteksi Dolby Atmos / Spatial Audio"
+        }
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false to "Spatial Audio tidak tersedia"
+        val sp = am.spatializer
+        val available = runCatching { sp.isAvailable }.getOrDefault(false)
+        val enabled = runCatching { sp.isEnabled }.getOrDefault(false)
+        return when {
+            available && enabled -> true to "Didukung & aktif pada perangkat / headphone ini"
+            available -> false to "Didukung perangkat, belum aktif di Setelan Android"
+            else -> false to "Perangkat ini tidak mendukung Dolby Atmos / Spatial Audio"
+        }
+    }
+
     fun applyBitPerfectUsbOutput(context: Context, enabled: Boolean): Boolean {
         if (Build.VERSION.SDK_INT < 34) return false
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
