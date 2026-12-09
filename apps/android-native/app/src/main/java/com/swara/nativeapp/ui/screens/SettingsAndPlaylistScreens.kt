@@ -143,7 +143,7 @@ internal fun SettingsScreen(
     var langExpanded by remember { mutableStateOf(false) }
     var countryExpanded by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
-    var expandedGroup by remember { mutableStateOf("appearance") }
+    var expandedGroup by remember { mutableStateOf("") }
 
     val currentLangLabel = SUPPORTED_LANGUAGES.find { it.first == language }?.second ?: language
     val currentCountryLabel = SUPPORTED_COUNTRIES.find {
@@ -338,39 +338,6 @@ internal fun SettingsScreen(
                                         onToggleDynamicIsland(checked)
                                     }
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.BatterySaver,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Hardware Audio Offload",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Serahkan decoding audio ke DSP hardware saat layar mati (hemat baterai)",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = audioOffloadEnabled,
-                                onCheckedChange = onToggleAudioOffload,
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = primaryColor
@@ -3302,39 +3269,56 @@ internal fun SettingsGroupHeader(
         spring(stiffness = Spring.StiffnessMediumLow),
         label = "grpRot"
     )
-    Row(
+    Surface(
+        color = CardDark.copy(alpha = if (expanded) 0.92f else 0.65f),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            0.5.dp,
+            if (expanded) primaryColor.copy(alpha = 0.45f) else TextInk.copy(alpha = 0.08f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier.size(
-                40.dp
-            ).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp, horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = TextInk, modifier = Modifier.size(20.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextInk)
-            Text(
-                subtitle,
-                fontSize = 12.sp,
-                color = TextInk.copy(alpha = 0.6f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Box(
+                modifier = Modifier.size(
+                    40.dp
+                ).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = TextInk,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextInk)
+                Text(
+                    subtitle,
+                    fontSize = 12.sp,
+                    color = TextInk.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = TextInk.copy(alpha = 0.65f),
+                modifier = Modifier.graphicsLayer { rotationZ = rot }
             )
         }
-        Icon(
-            Icons.Default.ExpandMore,
-            contentDescription = null,
-            tint = TextInk.copy(alpha = 0.65f),
-            modifier = Modifier.graphicsLayer { rotationZ = rot }
-        )
     }
 }
 
