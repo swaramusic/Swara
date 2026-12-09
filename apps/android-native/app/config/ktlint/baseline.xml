@@ -7,8 +7,9 @@
         <error line="92" column="14" source="standard:property-naming" />
     </file>
     <file name="src/main/java/com/swara/nativeapp/ui/SwaraViewModel.kt">
-        <error line="189" column="18" source="standard:property-naming" />
-        <error line="335" column="18" source="standard:property-naming" />
+        <error line="174" column="102" source="standard:parameter-wrapping" />
+        <error line="202" column="18" source="standard:property-naming" />
+        <error line="362" column="18" source="standard:property-naming" />
     </file>
     <file name="src/main/java/com/swara/nativeapp/widget/SwaraWidgetConfig.kt">
         <error line="43" column="33" source="standard:discouraged-comment-location" />

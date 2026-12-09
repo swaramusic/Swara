@@ -177,7 +177,13 @@ internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
         "amoled" -> Color(0xFF0D1524)
         else -> Color(0xFF152033)
     }
-    val inkColor = if (isLight) Color(0xFF0D1524) else Color(0xFFF2F1E8)
+    val inkColor = if (state.customInkHex != 0L) {
+        Color(state.customInkHex)
+    } else if (isLight) {
+        Color(0xFF0D1524)
+    } else {
+        Color(0xFFF2F1E8)
+    }
     BgDark = bgColor
     CardDark = cardColor
     TextInk = inkColor
@@ -1131,129 +1137,15 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 onOpenArtist = { vm.openArtist(it) }
                             )
                             NavTab.SETTINGS -> SettingsScreen(
-                                themeMode = state.themeMode,
-                                audioQuality = state.audioQuality,
-                                accentId = state.accentId,
-                                customAccentHex = state.customAccentHex,
-                                country = state.country,
-                                language = state.language,
-                                dynamicIslandEnabled = state.dynamicIslandEnabled,
-                                discordRpcEnabled = state.discordRpcEnabled,
-                                listenRoomCode = state.listenRoomCode,
-                                listenStatus = state.listenStatus,
-                                romanizeLyrics = state.romanizeLyrics,
-                                translateLyrics = state.translateLyrics,
-                                crossfadeSeconds = state.crossfadeSeconds,
-                                skipSilenceEnabled = state.skipSilenceEnabled,
-                                audioNormalizationEnabled = state.audioNormalizationEnabled,
-                                sponsorBlockEnabled = state.sponsorBlockEnabled,
-                                listenBrainzEnabled = state.listenBrainzEnabled,
-                                listenBrainzToken = state.listenBrainzToken,
-                                lastFmEnabled = state.lastFmEnabled,
-                                lastFmApiKey = state.lastFmApiKey,
-                                lastFmApiSecret = state.lastFmApiSecret,
-                                lastFmSessionKey = state.lastFmSessionKey,
-                                autoDownloadLikedWifi = state.autoDownloadLikedWifi,
-                                automixEnabled = state.automixEnabled,
-                                bitPerfectUsbEnabled = state.bitPerfectUsbEnabled,
-                                losslessModuleUrl = state.losslessModuleUrl,
-                                audioQualityWifi = state.audioQualityWifi,
-                                audioQualityMobile = state.audioQualityMobile,
-                                audioOffloadEnabled = state.audioOffloadEnabled,
-                                jiosaavnEnabled = state.jiosaavnEnabled,
-                                directSourceStreamEnabled = state.directSourceStreamEnabled,
-                                contentFilterMode = state.contentFilterMode,
-                                filterAiContent = state.filterAiContent,
-                                sleepRemainingSec = state.sleepTimerRemainingSec,
-                                sleepAtEndOfTrack = state.sleepAtEndOfTrack,
-                                currentTrack = state.currentTrack,
+                                state = state,
+                                vm = vm,
                                 primaryColor = primaryColor,
-                                onSelectThemeMode = { vm.setThemeMode(it) },
-                                onSelectAudioQuality = { vm.setAudioQuality(it) },
-                                onSelectCrossfade = { vm.setCrossfadeSeconds(it) },
-                                onToggleSkipSilence = { vm.setSkipSilence(it) },
-                                onToggleAudioNormalization = { vm.setAudioNormalization(it) },
-                                onToggleSponsorBlock = { vm.setSponsorBlock(it) },
-                                onToggleTranslateLyrics = { vm.setTranslateLyrics(it) },
-                                onSaveListenBrainz = { en, tok -> vm.setListenBrainz(en, tok) },
-                                onSaveLastFm = { en, k, s, sk -> vm.setLastFm(en, k, s, sk) },
-                                onToggleAutoDownloadLikedWifi = { vm.setAutoDownloadLikedWifi(it) },
-                                onToggleAutomix = { vm.setAutomix(it) },
-                                onToggleBitPerfectUsb = { vm.setBitPerfectUsb(it) },
-                                onSaveLosslessModuleUrl = { vm.setLosslessModuleUrl(it) },
-                                onSelectNetworkQuality = { w, m ->
-                                    vm.setNetworkAudioQuality(
-                                        w,
-                                        m
-                                    )
-                                },
-                                onToggleAudioOffload = { vm.setAudioOffload(it) },
-                                onToggleJioSaavn = { vm.setJioSaavnEnabled(it) },
-                                onToggleDirectSourceStream = { vm.setDirectSourceStream(it) },
-                                onSelectContentFilter = { vm.setContentFilterMode(it) },
-                                onToggleFilterAiContent = { vm.setFilterAiContent(it) },
-                                onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },
-                                onImportBackup = { uri, cb -> vm.importBackupFromUri(uri, cb) },
-                                onScanQrSync = { raw, cb -> vm.syncLibraryWithDesktop(raw, cb) },
-                                onSelectAccent = { vm.setAccent(it) },
-                                onSelectCustomAccent = { vm.setCustomAccent(it) },
-                                onSelectCountry = { vm.setCountry(it) },
-                                onSelectLanguage = { vm.setLanguage(it) },
-                                onToggleDynamicIsland = { vm.setDynamicIslandEnabled(it) },
-                                onToggleRomanizeLyrics = { vm.setRomanizeLyrics(it) },
                                 onOpenDiscord = { showDiscordSheet = true },
                                 onOpenListenTogether = { showListenSheet = true },
-                                onCycleSleepTimer = { vm.cycleSleepTimer() },
                                 onOpenEq = { showEqSheet = true },
                                 onOpenSoundStyle = { showSoundStyleSheet = true },
                                 onOpenStorage = { showStorageSheet = true },
-                                onOpenAbout = { showAboutSheet = true },
-                                paletteStyle = state.paletteStyle,
-                                listDensityCompact = state.listDensityCompact,
-                                cardCornerStyle = state.cardCornerStyle,
-                                showGreetingOnHome = state.showGreetingOnHome,
-                                showRecentOnHome = state.showRecentOnHome,
-                                startPage = state.startPage,
-                                squigglySeekbarEnabled = state.squigglySeekbarEnabled,
-                                autoplaySimilar = state.autoplaySimilar,
-                                prevRestartsAfterSec = state.prevRestartsAfterSec,
-                                seekDurationSec = state.seekDurationSec,
-                                lyricsFontSize = state.lyricsFontSize,
-                                lyricsBlurInactive = state.lyricsBlurInactive,
-                                lyricsOffsetMs = state.lyricsOffsetMs,
-                                autoScrollLyrics = state.autoScrollLyrics,
-                                tapLyricsToSeek = state.tapLyricsToSeek,
-                                saveListenHistory = state.saveListenHistory,
-                                saveSearchHistory = state.saveSearchHistory,
-                                hideVideoSongs = state.hideVideoSongs,
-                                hideShortSongs = state.hideShortSongs,
-                                blockedArtists = state.blockedArtists,
-                                excludedTrackIds = state.excludedTrackIds,
-                                diagnosticLogging = state.diagnosticLogging,
-                                diagnosticLogs = vm.getDiagnosticLogs(),
-                                onSelectPaletteStyle = { vm.setPaletteStyle(it) },
-                                onToggleListDensityCompact = { vm.setListDensityCompact(it) },
-                                onSelectCardCornerStyle = { vm.setCardCornerStyle(it) },
-                                onToggleShowGreetingOnHome = { vm.setShowGreetingOnHome(it) },
-                                onToggleShowRecentOnHome = { vm.setShowRecentOnHome(it) },
-                                onSelectStartPage = { vm.setStartPage(it) },
-                                onToggleSquigglySeekbar = { vm.setSquigglySeekbarEnabled(it) },
-                                onToggleAutoplaySimilar = { vm.setAutoplaySimilar(it) },
-                                onSelectPrevRestartsAfterSec = { vm.setPrevRestartsAfterSec(it) },
-                                onSelectSeekDurationSec = { vm.setSeekDurationSec(it) },
-                                onSelectLyricsFontSize = { vm.setLyricsFontSize(it) },
-                                onToggleLyricsBlurInactive = { vm.setLyricsBlurInactive(it) },
-                                onSelectLyricsOffsetMs = { vm.setLyricsOffsetMs(it) },
-                                onToggleAutoScrollLyrics = { vm.setAutoScrollLyrics(it) },
-                                onToggleTapLyricsToSeek = { vm.setTapLyricsToSeek(it) },
-                                onToggleSaveListenHistory = { vm.setSaveListenHistory(it) },
-                                onToggleSaveSearchHistory = { vm.setSaveSearchHistory(it) },
-                                onToggleHideVideoSongs = { vm.setHideVideoSongs(it) },
-                                onToggleHideShortSongs = { vm.setHideShortSongs(it) },
-                                onUnblockArtist = { vm.unblockArtist(it) },
-                                onUnblockTrack = { vm.unblockTrack(it) },
-                                onToggleDiagnosticLogging = { vm.setDiagnosticLogging(it) },
-                                onClearDiagnosticLogs = { vm.clearDiagnosticLogs() }
+                                onOpenAbout = { showAboutSheet = true }
                             )
                         }
                     }
@@ -1930,6 +1822,10 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         onOpenSoundStyle = {
                             showSongMenuSheet = false
                             showSoundStyleSheet = true
+                        },
+                        onBlockArtist = {
+                            showSongMenuSheet = false
+                            vm.blockArtist(cur.artist)
                         }
                     )
                 }
@@ -2216,9 +2112,11 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                     recentCount = state.recentTracks.size,
                     songCacheEnabled = state.songCacheEnabled,
                     maxSongCacheMb = state.maxSongCacheMb,
+                    maxImageCacheMb = state.maxImageCacheMb,
                     primaryColor = primaryColor,
                     onToggleSongCache = { vm.setSongCacheEnabled(it) },
                     onChangeMaxCacheMb = { vm.setMaxSongCacheMb(it) },
+                    onChangeMaxImageCacheMb = { vm.setMaxImageCacheMb(it) },
                     onClearDownloads = { vm.clearAllDownloads() },
                     onClearCache = { vm.clearSongCache() },
                     onClearHistory = { vm.clearListenHistory() },

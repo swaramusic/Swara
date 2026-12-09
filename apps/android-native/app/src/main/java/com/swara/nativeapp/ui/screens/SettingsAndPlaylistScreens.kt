@@ -49,130 +49,178 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.swara.nativeapp.model.*
+import com.swara.nativeapp.ui.*
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun SettingsScreen(
-    themeMode: String,
-    audioQuality: String,
-    accentId: String,
-    customAccentHex: Long,
-    country: String,
-    language: String,
-    dynamicIslandEnabled: Boolean,
-    discordRpcEnabled: Boolean,
-    listenRoomCode: String?,
-    listenStatus: String?,
-    romanizeLyrics: Boolean,
-    translateLyrics: Boolean = false,
-    crossfadeSeconds: Int = 0,
-    skipSilenceEnabled: Boolean = false,
-    audioNormalizationEnabled: Boolean = false,
-    sponsorBlockEnabled: Boolean = true,
-    listenBrainzEnabled: Boolean = false,
-    listenBrainzToken: String = "",
-    lastFmEnabled: Boolean = false,
-    lastFmApiKey: String = "",
-    lastFmApiSecret: String = "",
-    lastFmSessionKey: String = "",
-    autoDownloadLikedWifi: Boolean = false,
-    automixEnabled: Boolean = false,
-    bitPerfectUsbEnabled: Boolean = false,
-    losslessModuleUrl: String = "",
-    audioQualityWifi: String = "high",
-    audioQualityMobile: String = "medium",
-    audioOffloadEnabled: Boolean = false,
-    jiosaavnEnabled: Boolean = true,
-    directSourceStreamEnabled: Boolean = false,
-    contentFilterMode: String = "all",
-    filterAiContent: Boolean = false,
-    sleepRemainingSec: Int,
-    sleepAtEndOfTrack: Boolean = false,
-    currentTrack: Track?,
+    state: SwaraUiState,
+    vm: SwaraViewModel,
     primaryColor: Color,
-    onSelectThemeMode: (String) -> Unit,
-    onSelectAudioQuality: (String) -> Unit,
-    onSelectCrossfade: (Int) -> Unit = {},
-    onToggleSkipSilence: (Boolean) -> Unit = {},
-    onToggleAudioNormalization: (Boolean) -> Unit = {},
-    onToggleSponsorBlock: (Boolean) -> Unit = {},
-    onToggleTranslateLyrics: (Boolean) -> Unit = {},
-    onSaveListenBrainz: (Boolean, String) -> Unit = { _, _ -> },
-    onSaveLastFm: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> },
-    onToggleAutoDownloadLikedWifi: (Boolean) -> Unit = {},
-    onToggleAutomix: (Boolean) -> Unit = {},
-    onToggleBitPerfectUsb: (Boolean) -> Unit = {},
-    onSaveLosslessModuleUrl: (String) -> Unit = {},
-    onSelectNetworkQuality: (String, String) -> Unit = { _, _ -> },
-    onToggleAudioOffload: (Boolean) -> Unit = {},
-    onToggleJioSaavn: (Boolean) -> Unit = {},
-    onToggleDirectSourceStream: (Boolean) -> Unit = {},
-    onSelectContentFilter: (String) -> Unit = {},
-    onToggleFilterAiContent: (Boolean) -> Unit = {},
-    onExportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
-    onImportBackup: (android.net.Uri, (String) -> Unit) -> Unit = { _, _ -> },
-    onScanQrSync: (String, (String) -> Unit) -> Unit = { _, _ -> },
-    onSelectAccent: (String) -> Unit,
-    onSelectCustomAccent: (Long) -> Unit,
-    onSelectCountry: (String) -> Unit,
-    onSelectLanguage: (String) -> Unit,
-    onToggleDynamicIsland: (Boolean) -> Unit,
-    onToggleRomanizeLyrics: (Boolean) -> Unit,
     onOpenDiscord: () -> Unit,
     onOpenListenTogether: () -> Unit,
-    onCycleSleepTimer: () -> Unit,
     onOpenEq: () -> Unit,
     onOpenSoundStyle: () -> Unit,
     onOpenStorage: () -> Unit,
-    onOpenAbout: () -> Unit,
-    paletteStyle: String = "tonal",
-    listDensityCompact: Boolean = false,
-    cardCornerStyle: String = "medium",
-    showGreetingOnHome: Boolean = true,
-    showRecentOnHome: Boolean = true,
-    startPage: String = "home",
-    squigglySeekbarEnabled: Boolean = true,
-    autoplaySimilar: Boolean = true,
-    prevRestartsAfterSec: Int = 3,
-    seekDurationSec: Int = 10,
-    lyricsFontSize: String = "medium",
-    lyricsBlurInactive: Boolean = false,
-    lyricsOffsetMs: Int = 0,
-    autoScrollLyrics: Boolean = true,
-    tapLyricsToSeek: Boolean = true,
-    saveListenHistory: Boolean = true,
-    saveSearchHistory: Boolean = true,
-    hideVideoSongs: Boolean = false,
-    hideShortSongs: Boolean = false,
-    blockedArtists: Set<String> = emptySet(),
-    excludedTrackIds: Set<String> = emptySet(),
-    diagnosticLogging: Boolean = false,
-    diagnosticLogs: String = "",
-    onSelectPaletteStyle: (String) -> Unit = {},
-    onToggleListDensityCompact: (Boolean) -> Unit = {},
-    onSelectCardCornerStyle: (String) -> Unit = {},
-    onToggleShowGreetingOnHome: (Boolean) -> Unit = {},
-    onToggleShowRecentOnHome: (Boolean) -> Unit = {},
-    onSelectStartPage: (String) -> Unit = {},
-    onToggleSquigglySeekbar: (Boolean) -> Unit = {},
-    onToggleAutoplaySimilar: (Boolean) -> Unit = {},
-    onSelectPrevRestartsAfterSec: (Int) -> Unit = {},
-    onSelectSeekDurationSec: (Int) -> Unit = {},
-    onSelectLyricsFontSize: (String) -> Unit = {},
-    onToggleLyricsBlurInactive: (Boolean) -> Unit = {},
-    onSelectLyricsOffsetMs: (Int) -> Unit = {},
-    onToggleAutoScrollLyrics: (Boolean) -> Unit = {},
-    onToggleTapLyricsToSeek: (Boolean) -> Unit = {},
-    onToggleSaveListenHistory: (Boolean) -> Unit = {},
-    onToggleSaveSearchHistory: (Boolean) -> Unit = {},
-    onToggleHideVideoSongs: (Boolean) -> Unit = {},
-    onToggleHideShortSongs: (Boolean) -> Unit = {},
-    onUnblockArtist: (String) -> Unit = {},
-    onUnblockTrack: (String) -> Unit = {},
-    onToggleDiagnosticLogging: (Boolean) -> Unit = {},
-    onClearDiagnosticLogs: () -> Unit = {}
+    onOpenAbout: () -> Unit
 ) {
+    val themeMode = state.themeMode
+    val audioQuality = state.audioQuality
+    val accentId = state.accentId
+    val customAccentHex = state.customAccentHex
+    val country = state.country
+    val language = state.language
+    val dynamicIslandEnabled = state.dynamicIslandEnabled
+    val discordRpcEnabled = state.discordRpcEnabled
+    val listenRoomCode = state.listenRoomCode
+    val listenStatus = state.listenStatus
+    val romanizeLyrics = state.romanizeLyrics
+    val translateLyrics = state.translateLyrics
+    val crossfadeSeconds = state.crossfadeSeconds
+    val skipSilenceEnabled = state.skipSilenceEnabled
+    val audioNormalizationEnabled = state.audioNormalizationEnabled
+    val sponsorBlockEnabled = state.sponsorBlockEnabled
+    val listenBrainzEnabled = state.listenBrainzEnabled
+    val listenBrainzToken = state.listenBrainzToken
+    val lastFmEnabled = state.lastFmEnabled
+    val lastFmApiKey = state.lastFmApiKey
+    val lastFmApiSecret = state.lastFmApiSecret
+    val lastFmSessionKey = state.lastFmSessionKey
+    val autoDownloadLikedWifi = state.autoDownloadLikedWifi
+    val automixEnabled = state.automixEnabled
+    val bitPerfectUsbEnabled = state.bitPerfectUsbEnabled
+    val losslessModuleUrl = state.losslessModuleUrl
+    val audioQualityWifi = state.audioQualityWifi
+    val audioQualityMobile = state.audioQualityMobile
+    val audioOffloadEnabled = state.audioOffloadEnabled
+    val jiosaavnEnabled = state.jiosaavnEnabled
+    val directSourceStreamEnabled = state.directSourceStreamEnabled
+    val contentFilterMode = state.contentFilterMode
+    val filterAiContent = state.filterAiContent
+    val sleepRemainingSec = state.sleepTimerRemainingSec
+    val sleepAtEndOfTrack = state.sleepAtEndOfTrack
+    val currentTrack = state.currentTrack
+    val paletteStyle = state.paletteStyle
+    val listDensityCompact = state.listDensityCompact
+    val cardCornerStyle = state.cardCornerStyle
+    val showGreetingOnHome = state.showGreetingOnHome
+    val showRecentOnHome = state.showRecentOnHome
+    val startPage = state.startPage
+    val squigglySeekbarEnabled = state.squigglySeekbarEnabled
+    val autoplaySimilar = state.autoplaySimilar
+    val prevRestartsAfterSec = state.prevRestartsAfterSec
+    val seekDurationSec = state.seekDurationSec
+    val lyricsFontSize = state.lyricsFontSize
+    val lyricsBlurInactive = state.lyricsBlurInactive
+    val lyricsOffsetMs = state.lyricsOffsetMs
+    val autoScrollLyrics = state.autoScrollLyrics
+    val tapLyricsToSeek = state.tapLyricsToSeek
+    val saveListenHistory = state.saveListenHistory
+    val saveSearchHistory = state.saveSearchHistory
+    val hideVideoSongs = state.hideVideoSongs
+    val hideShortSongs = state.hideShortSongs
+    val blockedArtists = state.blockedArtists
+    val excludedTrackIds = state.excludedTrackIds
+    val diagnosticLogging = state.diagnosticLogging
+    val diagnosticLogs = vm.getDiagnosticLogs()
+    val customInkHex = state.customInkHex
+    val playbackSpeed = state.speed
+    val islandTheme = state.islandTheme
+    val islandShape = state.islandShape
+    val islandSize = state.islandSize
+    val islandOpacity = state.islandOpacity
+    val islandShowArtist = state.islandShowArtist
+    val islandShowLyrics = state.islandShowLyrics
+    val islandShowHeart = state.islandShowHeart
+    val islandShowProgress = state.islandShowProgress
+    val islandShowEqualizer = state.islandShowEqualizer
+    val losslessModules = state.losslessModules
+    val offlineScrobbleCount = state.offlineScrobbleCount
+    val onSelectThemeMode: (String) -> Unit = { vm.setThemeMode(it) }
+    val onSelectAudioQuality: (String) -> Unit = { vm.setAudioQuality(it) }
+    val onSelectCrossfade: (Int) -> Unit = { vm.setCrossfadeSeconds(it) }
+    val onToggleSkipSilence: (Boolean) -> Unit = { vm.setSkipSilence(it) }
+    val onToggleAudioNormalization: (Boolean) -> Unit = { vm.setAudioNormalization(it) }
+    val onToggleSponsorBlock: (Boolean) -> Unit = { vm.setSponsorBlock(it) }
+    val onToggleTranslateLyrics: (Boolean) -> Unit = { vm.setTranslateLyrics(it) }
+    val onSaveListenBrainz: (Boolean, String) -> Unit = { en, tok -> vm.setListenBrainz(en, tok) }
+    val onSaveLastFm: (
+        Boolean,
+        String,
+        String,
+        String
+    ) -> Unit = { en, k, s, sk -> vm.setLastFm(en, k, s, sk) }
+    val onToggleAutoDownloadLikedWifi: (Boolean) -> Unit = { vm.setAutoDownloadLikedWifi(it) }
+    val onToggleAutomix: (Boolean) -> Unit = { vm.setAutomix(it) }
+    val onToggleBitPerfectUsb: (Boolean) -> Unit = { vm.setBitPerfectUsb(it) }
+    val onSaveLosslessModuleUrl: (String) -> Unit = { vm.setLosslessModuleUrl(it) }
+    val onSelectNetworkQuality: (
+        String,
+        String
+    ) -> Unit = { w, m -> vm.setNetworkAudioQuality(w, m) }
+    val onToggleAudioOffload: (Boolean) -> Unit = { vm.setAudioOffload(it) }
+    val onToggleJioSaavn: (Boolean) -> Unit = { vm.setJioSaavnEnabled(it) }
+    val onToggleDirectSourceStream: (Boolean) -> Unit = { vm.setDirectSourceStream(it) }
+    val onSelectContentFilter: (String) -> Unit = { vm.setContentFilterMode(it) }
+    val onToggleFilterAiContent: (Boolean) -> Unit = { vm.setFilterAiContent(it) }
+    val onExportBackup: (
+        android.net.Uri,
+        (String) -> Unit
+    ) -> Unit = { uri, cb -> vm.exportBackupToUri(uri, cb) }
+    val onImportBackup: (
+        android.net.Uri,
+        (String) -> Unit
+    ) -> Unit = { uri, cb -> vm.importBackupFromUri(uri, cb) }
+    val onScanQrSync: (
+        String,
+        (String) -> Unit
+    ) -> Unit = { raw, cb -> vm.syncLibraryWithDesktop(raw, cb) }
+    val onSelectAccent: (String) -> Unit = { vm.setAccent(it) }
+    val onSelectCustomAccent: (Long) -> Unit = { vm.setCustomAccent(it) }
+    val onSelectCountry: (String) -> Unit = { vm.setCountry(it) }
+    val onSelectLanguage: (String) -> Unit = { vm.setLanguage(it) }
+    val onToggleDynamicIsland: (Boolean) -> Unit = { vm.setDynamicIslandEnabled(it) }
+    val onToggleRomanizeLyrics: (Boolean) -> Unit = { vm.setRomanizeLyrics(it) }
+    val onCycleSleepTimer: () -> Unit = { vm.cycleSleepTimer() }
+    val onSelectPaletteStyle: (String) -> Unit = { vm.setPaletteStyle(it) }
+    val onToggleListDensityCompact: (Boolean) -> Unit = { vm.setListDensityCompact(it) }
+    val onSelectCardCornerStyle: (String) -> Unit = { vm.setCardCornerStyle(it) }
+    val onToggleShowGreetingOnHome: (Boolean) -> Unit = { vm.setShowGreetingOnHome(it) }
+    val onToggleShowRecentOnHome: (Boolean) -> Unit = { vm.setShowRecentOnHome(it) }
+    val onSelectStartPage: (String) -> Unit = { vm.setStartPage(it) }
+    val onToggleSquigglySeekbar: (Boolean) -> Unit = { vm.setSquigglySeekbarEnabled(it) }
+    val onToggleAutoplaySimilar: (Boolean) -> Unit = { vm.setAutoplaySimilar(it) }
+    val onSelectPrevRestartsAfterSec: (Int) -> Unit = { vm.setPrevRestartsAfterSec(it) }
+    val onSelectSeekDurationSec: (Int) -> Unit = { vm.setSeekDurationSec(it) }
+    val onSelectLyricsFontSize: (String) -> Unit = { vm.setLyricsFontSize(it) }
+    val onToggleLyricsBlurInactive: (Boolean) -> Unit = { vm.setLyricsBlurInactive(it) }
+    val onSelectLyricsOffsetMs: (Int) -> Unit = { vm.setLyricsOffsetMs(it) }
+    val onToggleAutoScrollLyrics: (Boolean) -> Unit = { vm.setAutoScrollLyrics(it) }
+    val onToggleTapLyricsToSeek: (Boolean) -> Unit = { vm.setTapLyricsToSeek(it) }
+    val onToggleSaveListenHistory: (Boolean) -> Unit = { vm.setSaveListenHistory(it) }
+    val onToggleSaveSearchHistory: (Boolean) -> Unit = { vm.setSaveSearchHistory(it) }
+    val onToggleHideVideoSongs: (Boolean) -> Unit = { vm.setHideVideoSongs(it) }
+    val onToggleHideShortSongs: (Boolean) -> Unit = { vm.setHideShortSongs(it) }
+    val onUnblockArtist: (String) -> Unit = { vm.unblockArtist(it) }
+    val onUnblockTrack: (String) -> Unit = { vm.unblockTrack(it) }
+    val onToggleDiagnosticLogging: (Boolean) -> Unit = { vm.setDiagnosticLogging(it) }
+    val onClearDiagnosticLogs: () -> Unit = { vm.clearDiagnosticLogs() }
+    val onSelectCustomInkHex: (Long) -> Unit = { vm.setCustomInkHex(it) }
+    val onChangePlaybackSpeed: (Float) -> Unit = { vm.setPlaybackParams(it, state.pitch) }
+    val onSelectIslandTheme: (String) -> Unit = { vm.setIslandTheme(it) }
+    val onSelectIslandShape: (String) -> Unit = { vm.setIslandShape(it) }
+    val onSelectIslandSize: (String) -> Unit = { vm.setIslandSize(it) }
+    val onChangeIslandOpacity: (Float) -> Unit = { vm.setIslandOpacity(it) }
+    val onToggleIslandOption: (String, Boolean) -> Unit = { k, v -> vm.setIslandToggle(k, v) }
+    val onAddLosslessModule: (String, String) -> Unit = { n, u -> vm.addLosslessModule(n, u) }
+    val onToggleLosslessModule: (
+        String,
+        Boolean
+    ) -> Unit = { id, en -> vm.toggleLosslessModule(id, en) }
+    val onRemoveLosslessModule: (String) -> Unit = { vm.removeLosslessModule(it) }
+    val onTestLosslessModule: (String) -> Unit = { vm.testLosslessModule(it) }
+    val onFlushOfflineScrobbles: ((String) -> Unit) -> Unit = { cb -> vm.flushOfflineScrobbles(cb) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
@@ -447,6 +495,118 @@ internal fun SettingsScreen(
                             primaryColor,
                             onToggleShowRecentOnHome
                         )
+                        ParityChipRow(
+                            title = "Custom Text Color",
+                            options = listOf(
+                                "0" to "Auto",
+                                "4294111720" to "Sand",
+                                "4287878653" to "Sky",
+                                "4280064912" to "Mint"
+                            ),
+                            selected = customInkHex.toString(),
+                            primaryColor = primaryColor,
+                            onSelect = { onSelectCustomInkHex(it.toLongOrNull() ?: 0L) }
+                        )
+                        if (dynamicIslandEnabled) {
+                            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+                            Text(
+                                "Dynamic Island Style",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = primaryColor
+                            )
+                            ParityChipRow(
+                                title = "Island Theme",
+                                options = listOf(
+                                    "artwork" to "Cover",
+                                    "app" to "App",
+                                    "dark" to "Dark",
+                                    "light" to "Light"
+                                ),
+                                selected = islandTheme,
+                                primaryColor = primaryColor,
+                                onSelect = onSelectIslandTheme
+                            )
+                            ParityChipRow(
+                                title = "Island Shape",
+                                options = listOf(
+                                    "square" to "Square",
+                                    "circle" to "Circle",
+                                    "vinyl" to "Vinyl"
+                                ),
+                                selected = islandShape,
+                                primaryColor = primaryColor,
+                                onSelect = onSelectIslandShape
+                            )
+                            ParityChipRow(
+                                title = "Island Size",
+                                options = listOf(
+                                    "small" to "Small",
+                                    "medium" to "Medium",
+                                    "large" to "Large"
+                                ),
+                                selected = islandSize,
+                                primaryColor = primaryColor,
+                                onSelect = onSelectIslandSize
+                            )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "Island Opacity (${(islandOpacity * 100).toInt()}%)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = TextInk
+                                )
+                                Slider(
+                                    value = islandOpacity,
+                                    onValueChange = onChangeIslandOpacity,
+                                    valueRange = 0.4f..1.0f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = primaryColor,
+                                        activeTrackColor = primaryColor
+                                    )
+                                )
+                            }
+                            ParitySwitchRow(
+                                "Island: Show Artist",
+                                "Show artist below title",
+                                islandShowArtist,
+                                primaryColor
+                            ) {
+                                onToggleIslandOption("island_show_artist", it)
+                            }
+                            ParitySwitchRow(
+                                "Island: Show Lyrics",
+                                "Show active lyric line",
+                                islandShowLyrics,
+                                primaryColor
+                            ) {
+                                onToggleIslandOption("island_show_lyrics", it)
+                            }
+                            ParitySwitchRow(
+                                "Island: Show Heart",
+                                "Show like button",
+                                islandShowHeart,
+                                primaryColor
+                            ) {
+                                onToggleIslandOption("island_show_heart", it)
+                            }
+                            ParitySwitchRow(
+                                "Island: Show Progress",
+                                "Show duration bar",
+                                islandShowProgress,
+                                primaryColor
+                            ) {
+                                onToggleIslandOption("island_show_progress", it)
+                            }
+                            ParitySwitchRow(
+                                "Island: Show Equalizer",
+                                "Show animated wave bars",
+                                islandShowEqualizer,
+                                primaryColor
+                            ) {
+                                onToggleIslandOption("island_show_equalizer", it)
+                            }
+                        }
                     }
                 }
             }
@@ -680,6 +840,27 @@ internal fun SettingsScreen(
                             primaryColor = primaryColor,
                             onSelect = { onSelectSeekDurationSec(it.toIntOrNull() ?: 10) }
                         )
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(
+                                "Playback Speed (${String.format(
+                                    java.util.Locale.US,
+                                    "%.2fx",
+                                    playbackSpeed
+                                )})",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = TextInk
+                            )
+                            Slider(
+                                value = playbackSpeed.coerceIn(0.5f, 2.0f),
+                                onValueChange = onChangePlaybackSpeed,
+                                valueRange = 0.5f..2.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = primaryColor,
+                                    activeTrackColor = primaryColor
+                                )
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1095,6 +1276,94 @@ internal fun SettingsScreen(
                                                 fontSize = 12.sp,
                                                 color = primaryColor
                                             )
+                                        }
+                                        if (losslessModules.isNotEmpty()) {
+                                            HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
+                                            Text(
+                                                "Saved Source Modules",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.sp,
+                                                color = TextInk
+                                            )
+                                            losslessModules.forEach { mod ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(
+                                                        6.dp
+                                                    )
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            mod.name,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = TextInk
+                                                        )
+                                                        Text(
+                                                            mod.lastStatus.ifBlank {
+                                                                mod.url
+                                                            },
+                                                            fontSize = 10.sp,
+                                                            color = TextInk.copy(
+                                                                alpha = 0.6f
+                                                            ),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    TextButton(onClick = {
+                                                        onTestLosslessModule(mod.id)
+                                                    }) {
+                                                        Text(
+                                                            "Test",
+                                                            fontSize = 11.sp,
+                                                            color = primaryColor
+                                                        )
+                                                    }
+                                                    Switch(
+                                                        checked = mod.enabled,
+                                                        onCheckedChange = {
+                                                            onToggleLosslessModule(
+                                                                mod.id,
+                                                                it
+                                                            )
+                                                        }
+                                                    )
+                                                    IconButton(
+                                                        onClick = {
+                                                            onRemoveLosslessModule(
+                                                                mod.id
+                                                            )
+                                                        },
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.Delete,
+                                                            contentDescription = "Remove",
+                                                            tint = Color(0xFFFF8A80),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (addonDraft.isNotBlank()) {
+                                            TextButton(
+                                                onClick = {
+                                                    onAddLosslessModule(
+                                                        "Addon ${losslessModules.size + 1}",
+                                                        addonDraft
+                                                    )
+                                                    addonDraft = ""
+                                                }
+                                            ) {
+                                                Text(
+                                                    "+ Add as Source Module",
+                                                    fontSize = 12.sp,
+                                                    color = primaryColor
+                                                )
+                                            }
                                         }
                                     }
                                 },
@@ -1667,6 +1936,17 @@ internal fun SettingsScreen(
                     ) {
                         Text("View Logs", fontSize = 12.sp, color = TextInk)
                     }
+                }
+                OutlinedButton(
+                    onClick = { onFlushOfflineScrobbles { backupMessage = it } },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Flush Offline Scrobbles ($offlineScrobbleCount queued)",
+                        fontSize = 12.sp,
+                        color = TextInk
+                    )
                 }
             }
             if (showBlocklistDialog) {
@@ -3116,9 +3396,11 @@ internal fun StorageOverlay(
     recentCount: Int,
     songCacheEnabled: Boolean,
     maxSongCacheMb: Int,
+    maxImageCacheMb: Int = 256,
     primaryColor: Color,
     onToggleSongCache: (Boolean) -> Unit,
     onChangeMaxCacheMb: (Int) -> Unit,
+    onChangeMaxImageCacheMb: (Int) -> Unit = {},
     onClearDownloads: () -> Unit,
     onClearCache: () -> Unit,
     onClearHistory: () -> Unit,
@@ -3182,6 +3464,79 @@ internal fun StorageOverlay(
             Text(S.storageTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextInk)
         }
 
+        Text(
+            S.storageTitle,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextInk.copy(alpha = 0.6f),
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Storage Overview",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = TextInk
+                )
+                Text(
+                    "Downloads: ${fmtBytes(downloadBytes)}",
+                    fontSize = 12.sp,
+                    color = TextInk.copy(alpha = 0.75f)
+                )
+                LinearProgressIndicator(
+                    progress = {
+                        (downloadBytes.toFloat() / (2f * 1024f * 1024f * 1024f)).coerceIn(
+                            0.03f,
+                            1f
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                    color = primaryColor,
+                    trackColor = TextInk.copy(alpha = 0.14f)
+                )
+                Text(
+                    "Image & Song Cache: ${fmtBytes(
+                        cacheBytes
+                    )} / ${fmtMaxMb(maxImageCacheMb + maxSongCacheMb)}",
+                    fontSize = 12.sp,
+                    color = TextInk.copy(alpha = 0.75f)
+                )
+                LinearProgressIndicator(
+                    progress = {
+                        (cacheBytes.toFloat() / ((maxImageCacheMb + maxSongCacheMb).coerceAtLeast(1) * 1024f * 1024f)).coerceIn(
+                            0.03f,
+                            1f
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                    color = Color(0xFF1C9B90),
+                    trackColor = TextInk.copy(alpha = 0.14f)
+                )
+                Text(
+                    "Max Image Cache: ${fmtMaxMb(maxImageCacheMb)}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextInk
+                )
+                Slider(
+                    value = maxImageCacheMb.toFloat().coerceIn(64f, 1024f),
+                    onValueChange = { onChangeMaxImageCacheMb(it.toInt()) },
+                    valueRange = 64f..1024f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = primaryColor,
+                        activeTrackColor = primaryColor
+                    )
+                )
+            }
+        }
         Text(
             S.storageTitle,
             fontSize = 13.sp,

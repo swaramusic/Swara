@@ -161,6 +161,19 @@ data class SwaraUiState(
     val diagnosticLogging: Boolean = false,
     val maxImageCacheMb: Int = 256,
     val dailyPlayCounts: Map<String, Int> = emptyMap(),
+    val customInkHex: Long = 0L,
+    val islandTheme: String = "artwork",
+    val islandShape: String = "square",
+    val islandSize: String = "medium",
+    val islandOpacity: Float = 1.0f,
+    val islandShowArtist: Boolean = true,
+    val islandShowLyrics: Boolean = true,
+    val islandShowHeart: Boolean = true,
+    val islandShowProgress: Boolean = true,
+    val islandShowEqualizer: Boolean = true,
+    val losslessModules: List<com.swara.nativeapp.data.SwaraMediaEnhancements.LosslessSourceModule> =
+        emptyList(),
+    val offlineScrobbleCount: Int = 0,
     val errorMessage: String? = null
 )
 
@@ -327,7 +340,21 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 blockedArtists = prefs.getStringSet("blocked_artists", emptySet()) ?: emptySet(),
                 diagnosticLogging = prefs.getBoolean("diagnostic_logging", false),
                 maxImageCacheMb = prefs.getInt("max_image_cache_mb", 256),
-                dailyPlayCounts = loadDailyPlayCounts()
+                dailyPlayCounts = loadDailyPlayCounts(),
+                customInkHex = prefs.getLong("custom_ink_hex", 0L),
+                islandTheme = prefs.getString("island_theme", "artwork") ?: "artwork",
+                islandShape = prefs.getString("island_shape", "square") ?: "square",
+                islandSize = prefs.getString("island_size", "medium") ?: "medium",
+                islandOpacity = prefs.getFloat("island_opacity", 1.0f).coerceIn(0.4f, 1f),
+                islandShowArtist = prefs.getBoolean("island_show_artist", true),
+                islandShowLyrics = prefs.getBoolean("island_show_lyrics", true),
+                islandShowHeart = prefs.getBoolean("island_show_heart", true),
+                islandShowProgress = prefs.getBoolean("island_show_progress", true),
+                islandShowEqualizer = prefs.getBoolean("island_show_equalizer", true),
+                losslessModules = loadInitialLosslessModules(),
+                offlineScrobbleCount = com.swara.nativeapp.data.SwaraMediaEnhancements.countOfflineScrobbles(
+                    prefs.getString("offline_scrobbles_json", "[]") ?: "[]"
+                )
             )
         )
     val ui: StateFlow<SwaraUiState> = _ui.asStateFlow()
@@ -789,11 +816,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val q = query.trim()
                     val rawTracks = yt.searchTracks(q, hl = _ui.value.language, gl = _ui.value.country)
-                    val tracks = com.swara.nativeapp.data.SwaraMediaEnhancements.filterTracksByContentMode(
-                        rawTracks,
-                        _ui.value.contentFilterMode,
-                        _ui.value.filterAiContent
-                    )
+                    val tracks = filterTracksByPrefs(rawTracks)
                     addSearchHistory(q)
                     _ui.update { it.copy(searchResults = tracks, isSearching = false) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1527,6 +1550,188 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             obj.keys().forEach { k -> put(k, obj.optInt(k, 0)) }
         }
     }.getOrDefault(emptyMap())
+
+    private fun loadInitialLosslessModules(): List<com.swara.nativeapp.data.SwaraMediaEnhancements.LosslessSourceModule> {
+        val raw = prefs.getString("lossless_modules_json", "") ?: ""
+        val decoded = com.swara.nativeapp.data.SwaraMediaEnhancements.decodeLosslessModules(raw)
+        if (decoded.isNotEmpty()) return decoded
+        val legacyUrl = (prefs.getString("lossless_module_url", "") ?: "").trim()
+        return if (legacyUrl.isNotBlank()) {
+            listOf(
+                com.swara.nativeapp.data.SwaraMediaEnhancements.LosslessSourceModule(
+                    id = "mod_primary",
+                    name = "Primary Lossless Source",
+                    url = legacyUrl,
+                    enabled = true
+                )
+            )
+        } else {
+            emptyList()
+        }
+    }
+
+    internal fun filterTracksByPrefs(tracks: List<Track>): List<Track> {
+        val st = _ui.value
+        val base = com.swara.nativeapp.data.SwaraMediaEnhancements.filterTracksByContentMode(
+            tracks,
+            st.contentFilterMode,
+            st.filterAiContent
+        )
+        return base.filter { t ->
+            if (t.id in st.excludedTrackIds) return@filter false
+            if (st.blockedArtists.any { a ->
+                    t.artist.contains(
+                        a,
+                        ignoreCase = true
+                    )
+                }
+            ) {
+                return@filter false
+            }
+            if (st.hideVideoSongs && (
+                    t.title.contains("official video", ignoreCase = true) ||
+                        t.title.contains("music video", ignoreCase = true) ||
+                        t.title.contains("(mv)", ignoreCase = true)
+                    )
+            ) {
+                return@filter false
+            }
+            if (st.hideShortSongs && t.durationMs in 1L until (st.minSongDurationSec * 1000L)) {
+                return@filter false
+            }
+            true
+        }
+    }
+
+    fun setCustomInkHex(hex: Long) {
+        prefs.edit().putLong("custom_ink_hex", hex).apply()
+        _ui.update { it.copy(customInkHex = hex) }
+    }
+
+    fun setIslandTheme(theme: String) {
+        prefs.edit().putString("island_theme", theme).apply()
+        _ui.update { it.copy(islandTheme = theme) }
+    }
+
+    fun setIslandShape(shape: String) {
+        prefs.edit().putString("island_shape", shape).apply()
+        _ui.update { it.copy(islandShape = shape) }
+    }
+
+    fun setIslandSize(size: String) {
+        prefs.edit().putString("island_size", size).apply()
+        _ui.update { it.copy(islandSize = size) }
+    }
+
+    fun setIslandOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0.4f, 1f)
+        prefs.edit().putFloat("island_opacity", clamped).apply()
+        _ui.update { it.copy(islandOpacity = clamped) }
+    }
+
+    fun setIslandToggle(key: String, value: Boolean) {
+        prefs.edit().putBoolean(key, value).apply()
+        _ui.update {
+            when (key) {
+                "island_show_artist" -> it.copy(islandShowArtist = value)
+                "island_show_lyrics" -> it.copy(islandShowLyrics = value)
+                "island_show_heart" -> it.copy(islandShowHeart = value)
+                "island_show_progress" -> it.copy(islandShowProgress = value)
+                "island_show_equalizer" -> it.copy(islandShowEqualizer = value)
+                else -> it
+            }
+        }
+    }
+
+    fun addLosslessModule(name: String, url: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        val mod = com.swara.nativeapp.data.SwaraMediaEnhancements.LosslessSourceModule(
+            id = "mod_${System.currentTimeMillis()}",
+            name = name.trim().ifBlank { "Addon Source" },
+            url = cleanUrl,
+            enabled = true
+        )
+        val next = _ui.value.losslessModules + mod
+        saveAndSyncLosslessModules(next)
+    }
+
+    fun toggleLosslessModule(id: String, enabled: Boolean) {
+        val next = _ui.value.losslessModules.map {
+            if (it.id == id) {
+                it.copy(
+                    enabled = enabled
+                )
+            } else {
+                it
+            }
+        }
+        saveAndSyncLosslessModules(next)
+    }
+
+    fun removeLosslessModule(id: String) {
+        val next = _ui.value.losslessModules.filterNot { it.id == id }
+        saveAndSyncLosslessModules(next)
+    }
+
+    fun testLosslessModule(id: String) {
+        val mod = _ui.value.losslessModules.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val status = com.swara.nativeapp.data.SwaraHiResAudio.testLosslessModule(
+                mod.url
+            ).fold(
+                onSuccess = { "OK: $it" },
+                onFailure = { "Error: ${it.message ?: "Failed"}" }
+            )
+            val next = _ui.value.losslessModules.map {
+                if (it.id == id) {
+                    it.copy(
+                        lastStatus = status
+                    )
+                } else {
+                    it
+                }
+            }
+            saveAndSyncLosslessModules(next)
+        }
+    }
+
+    private fun saveAndSyncLosslessModules(
+        modules: List<com.swara.nativeapp.data.SwaraMediaEnhancements.LosslessSourceModule>
+    ) {
+        val encoded = com.swara.nativeapp.data.SwaraMediaEnhancements.encodeLosslessModules(modules)
+        val activeUrl = modules.firstOrNull { it.enabled }?.url.orEmpty()
+        prefs.edit()
+            .putString("lossless_modules_json", encoded)
+            .putString("lossless_module_url", activeUrl)
+            .apply()
+        SwaraPlaybackService.losslessModuleUrl = activeUrl
+        SwaraPlaybackService.clearStreamCache()
+        _ui.update { it.copy(losslessModules = modules, losslessModuleUrl = activeUrl) }
+    }
+
+    fun flushOfflineScrobbles(onResult: (String) -> Unit = {}) {
+        val token = _ui.value.listenBrainzToken
+        if (token.isBlank()) {
+            onResult("Set ListenBrainz token first")
+            return
+        }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val curJson = prefs.getString("offline_scrobbles_json", "[]") ?: "[]"
+            val (flushed, remJson) = com.swara.nativeapp.data.SwaraMediaEnhancements.flushOfflineScrobbles(
+                curJson,
+                token
+            )
+            prefs.edit().putString("offline_scrobbles_json", remJson).apply()
+            val remCount = com.swara.nativeapp.data.SwaraMediaEnhancements.countOfflineScrobbles(
+                remJson
+            )
+            _ui.update { it.copy(offlineScrobbleCount = remCount) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onResult("Flushed $flushed scrobbles ($remCount remaining)")
+            }
+        }
+    }
 
     override fun onCleared() {
         controller?.release()
