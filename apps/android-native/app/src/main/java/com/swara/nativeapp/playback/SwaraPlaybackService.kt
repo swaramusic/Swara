@@ -718,8 +718,19 @@ class SwaraPlaybackService : MediaLibraryService() {
             val url = cachedUrl ?: run {
                 val modUrl = losslessModuleUrl
                 val meta = trackMetaMap[videoId]
-                val hiRes = if (modUrl.isNotBlank() && meta != null && effectiveQuality == "lossless") {
-                    com.swara.nativeapp.data.SwaraHiResAudio.resolveLosslessStreamUrl(modUrl, meta.first, meta.second)
+                val hiRes = if (modUrl.isNotBlank() && meta != null &&
+                    (effectiveQuality == "high" || effectiveQuality == "lossless")
+                ) {
+                    val isDav = modUrl.contains("/dav", ignoreCase = true) || modUrl.endsWith("/")
+                    (
+                        if (isDav) {
+                            com.swara.nativeapp.data.SwaraWebDavSource
+                                .resolveAudioUrl(modUrl, "", "", meta.first, meta.second)?.first
+                        } else {
+                            null
+                        }
+                        ) ?: com.swara.nativeapp.data.SwaraHiResAudio
+                        .resolveLosslessStreamUrl(modUrl, meta.first, meta.second)
                 } else {
                     null
                 }
