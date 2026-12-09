@@ -12,6 +12,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
 import org.json.JSONObject
 
 fun SwaraViewModel.importPlaylist(url: String, onSuccess: () -> Unit = {}) {
@@ -134,7 +136,8 @@ fun SwaraViewModel.importDeviceAudio(uris: List<Uri>) {
                 )
             }
             val mmr = MediaMetadataRetriever()
-            var title = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Local Audio"
+            val fallbackTitle = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Local Audio"
+            var title = fallbackTitle
             var artist = "Local File"
             var dur = 0L
             runCatching {
@@ -148,6 +151,35 @@ fun SwaraViewModel.importDeviceAudio(uris: List<Uri>) {
                 dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             }
             runCatching { mmr.release() }
+            if (title == fallbackTitle || artist == "Local File" || dur == 0L) {
+                runCatching {
+                    val ext = uri.lastPathSegment?.substringAfterLast('.', "")?.takeIf { it.length in 2..5 } ?: "flac"
+                    val tmp = File.createTempFile("swara_tag_", ".$ext", ctx.cacheDir)
+                    try {
+                        ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            tmp.outputStream().use { out -> input.copyTo(out) }
+                        }
+                        val audioFile = AudioFileIO.read(tmp)
+                        val tag = audioFile.tag
+                        if (title == fallbackTitle) {
+                            tag?.getFirst(
+                                FieldKey.TITLE
+                            )?.takeIf { it.isNotBlank() }?.let { title = it }
+                        }
+                        if (artist == "Local File") {
+                            tag?.getFirst(
+                                FieldKey.ARTIST
+                            )?.takeIf { it.isNotBlank() }?.let { artist = it }
+                        }
+                        if (dur == 0L) {
+                            val sec = audioFile.audioHeader?.trackLength ?: 0
+                            if (sec > 0) dur = sec * 1000L
+                        }
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+            }
             val id = "loc_${uri.toString().hashCode().toUInt()}"
             val uriStr = uri.toString()
             SwaraPlaybackService.registerLocalTrack(id, uriStr)

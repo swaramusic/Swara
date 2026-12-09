@@ -68,9 +68,20 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.materialkolor.rememberDynamicColorScheme
 import com.swara.nativeapp.model.*
 import com.swara.nativeapp.playback.SwaraPlaybackService
 import com.swara.nativeapp.ui.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
+import io.github.alexzhirkevich.compottie.Compottie
+import io.github.alexzhirkevich.compottie.LottieCompositionSpec
+import io.github.alexzhirkevich.compottie.animateLottieCompositionAsState
+import io.github.alexzhirkevich.compottie.rememberLottieComposition
+import io.github.alexzhirkevich.compottie.rememberLottiePainter
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
@@ -187,45 +198,24 @@ internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
         Color(accent.glowBgHex)
     }
 
-    val scheme = if (isLight) {
-        lightColorScheme(
-            primary = primaryColor,
-            onPrimary = Color.White,
-            primaryContainer = primaryColor.copy(alpha = 0.18f),
-            onPrimaryContainer = inkColor,
-            secondary = primaryColor,
-            onSecondary = Color.White,
-            secondaryContainer = primaryColor.copy(alpha = 0.14f),
-            onSecondaryContainer = inkColor,
-            tertiary = primaryColor,
-            background = bgColor,
-            onBackground = inkColor,
-            surface = cardColor,
-            onSurface = inkColor,
-            surfaceVariant = cardColor,
-            onSurfaceVariant = inkColor.copy(alpha = 0.72f),
-            outline = inkColor.copy(alpha = 0.22f)
-        )
-    } else {
-        darkColorScheme(
-            primary = primaryColor,
-            onPrimary = Color.White,
-            primaryContainer = primaryColor.copy(alpha = 0.24f),
-            onPrimaryContainer = inkColor,
-            secondary = primaryColor,
-            onSecondary = Color.White,
-            secondaryContainer = primaryColor.copy(alpha = 0.18f),
-            onSecondaryContainer = inkColor,
-            tertiary = primaryColor,
-            background = bgColor,
-            onBackground = inkColor,
-            surface = cardColor,
-            onSurface = inkColor,
-            surfaceVariant = cardColor,
-            onSurfaceVariant = inkColor.copy(alpha = 0.72f),
-            outline = inkColor.copy(alpha = 0.22f)
-        )
-    }
+    val baseDynamicScheme = rememberDynamicColorScheme(
+        seedColor = primaryColor,
+        isDark = !isLight,
+        isAmoled = state.themeMode == "amoled"
+    )
+    val scheme = baseDynamicScheme.copy(
+        primary = primaryColor,
+        onPrimary = Color.White,
+        primaryContainer = primaryColor.copy(alpha = if (isLight) 0.18f else 0.24f),
+        onPrimaryContainer = inkColor,
+        background = bgColor,
+        onBackground = inkColor,
+        surface = cardColor,
+        onSurface = inkColor,
+        surfaceVariant = cardColor,
+        onSurfaceVariant = inkColor.copy(alpha = 0.72f),
+        outline = inkColor.copy(alpha = 0.22f)
+    )
 
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -519,6 +509,28 @@ internal fun SwaraAnimatedVectorLogo(modifier: Modifier = Modifier) {
 
 internal enum class NavTab { HOME, EXPLORE, LIBRARY, STATS, SETTINGS }
 
+private const val SWARA_EQ_LOTTIE_JSON = """{"v":"5.7.4","fr":30,"ip":0,"op":60,"w":48,"h":48,"nm":"Eq","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"B1","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[12,40,0]},"a":{"a":0,"k":[0,14,0]},"s":{"a":1,"k":[{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":0,"s":[100,35,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":20,"s":[100,95,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":40,"s":[100,50,100]},{"t":60,"s":[100,35,100]}]}},"ao":0,"shapes":[{"ty":"rc","d":1,"s":{"a":0,"k":[6,28]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":3}},{"ty":"fl","c":{"a":0,"k":[0.38,0.65,0.98,1]},"o":{"a":0,"k":100},"r":1}],"ip":0,"op":60,"st":0,"bm":0},{"ddd":0,"ind":2,"ty":4,"nm":"B2","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[24,40,0]},"a":{"a":0,"k":[0,14,0]},"s":{"a":1,"k":[{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":0,"s":[100,95,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":20,"s":[100,40,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":40,"s":[100,100,100]},{"t":60,"s":[100,95,100]}]}},"ao":0,"shapes":[{"ty":"rc","d":1,"s":{"a":0,"k":[6,28]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":3}},{"ty":"fl","c":{"a":0,"k":[0.15,0.39,0.92,1]},"o":{"a":0,"k":100},"r":1}],"ip":0,"op":60,"st":0,"bm":0},{"ddd":0,"ind":3,"ty":4,"nm":"B3","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[36,40,0]},"a":{"a":0,"k":[0,14,0]},"s":{"a":1,"k":[{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":0,"s":[100,55,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":20,"s":[100,100,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":40,"s":[100,35,100]},{"t":60,"s":[100,55,100]}]}},"ao":0,"shapes":[{"ty":"rc","d":1,"s":{"a":0,"k":[6,28]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":3}},{"ty":"fl","c":{"a":0,"k":[0.11,0.61,0.56,1]},"o":{"a":0,"k":100},"r":1}],"ip":0,"op":60,"st":0,"bm":0}]}"""
+
+@Composable
+internal fun SwaraEqualizerLottie(isPlaying: Boolean, modifier: Modifier = Modifier) {
+    val composition by rememberLottieComposition {
+        LottieCompositionSpec.JsonString(SWARA_EQ_LOTTIE_JSON)
+    }
+    val progress by animateLottieCompositionAsState(
+        composition = composition,
+        isPlaying = isPlaying,
+        iterations = Compottie.IterateForever
+    )
+    androidx.compose.foundation.Image(
+        painter = rememberLottiePainter(
+            composition = composition,
+            progress = { progress }
+        ),
+        contentDescription = null,
+        modifier = modifier
+    )
+}
+
 @Composable
 internal fun MiniPlayerProgress(
     progressFlow: kotlinx.coroutines.flow.StateFlow<Pair<Long, Long>>,
@@ -733,6 +745,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                     )
                 )
         ) {
+            val hazeState = remember { HazeState() }
             Column(modifier = Modifier.fillMaxSize()) {
                 val updateScope = rememberCoroutineScope()
                 availableUpdate?.let { upd ->
@@ -974,7 +987,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().haze(state = hazeState)) {
                     AnimatedContent(
                         targetState = activeTab,
                         contentKey = { it },
@@ -1196,6 +1209,11 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                     glowColor.copy(alpha = 0.38f),
                     Color.White.copy(alpha = 0.3f)
                 )
+            )
+            val liquidGlassHazeStyle = HazeStyle(
+                backgroundColor = liquidGlassBg,
+                tint = HazeTint(liquidGlassBg.copy(alpha = 0.72f)),
+                blurRadius = 20.dp
             )
             val activeIcon = when (activeTab) {
                 NavTab.HOME -> Icons.Default.Home
@@ -1526,7 +1544,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 if (curTrack != null) {
                                     var miniDragX by remember { mutableFloatStateOf(0f) }
                                     Surface(
-                                        color = liquidGlassBg,
+                                        color = Color.Transparent,
                                         shape = RoundedCornerShape(30.dp),
                                         border = androidx.compose.foundation.BorderStroke(
                                             1.2.dp,
@@ -1534,6 +1552,11 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clip(RoundedCornerShape(30.dp))
+                                            .hazeChild(
+                                                state = hazeState,
+                                                style = liquidGlassHazeStyle
+                                            )
                                             .graphicsLayer { translationX = miniDragX }
                                             .pointerInput(curTrack.id) {
                                                 detectHorizontalDragGestures(
@@ -1590,6 +1613,10 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
+                                                SwaraEqualizerLottie(
+                                                    isPlaying = state.isPlaying,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
                                                 IconButton(
                                                     onClick = { vm.toggleLike(curTrack) },
                                                     modifier = Modifier.size(34.dp)
