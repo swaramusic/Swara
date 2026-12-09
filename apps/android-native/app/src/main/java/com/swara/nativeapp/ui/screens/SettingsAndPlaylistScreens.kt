@@ -793,6 +793,9 @@ internal fun SettingsScreen(
                             onClick = { showSourcesDialog = true }
                         )
                         if (showSourcesDialog) {
+                            var addonDraft by remember { mutableStateOf(losslessModuleUrl) }
+                            var addonStatus by remember { mutableStateOf<String?>(null) }
+                            val modScope = rememberCoroutineScope()
                             AlertDialog(
                                 onDismissRequest = { showSourcesDialog = false },
                                 containerColor = CardDark,
@@ -800,25 +803,25 @@ internal fun SettingsScreen(
                                 textContentColor = TextInk,
                                 title = { Text("Sources (Urutan Sumber Audio)") },
                                 text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    "1. File Lokal (FLAC / WAV / ALAC)",
+                                                    "1. File Lokal & Addon Lossless",
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontSize = 14.sp
                                                 )
                                                 Text(
-                                                    "Selalu diputar Lossless native dari penyimpanan HP",
+                                                    "FLAC/ALAC/WAV/DSD lokal + server Addon/WebDAV",
                                                     fontSize = 11.sp,
                                                     color = TextInk.copy(alpha = 0.6f)
                                                 )
                                             }
                                             Text(
-                                                "Otomatis",
+                                                if (addonDraft.isNotBlank()) "Addon Aktif" else "Lokal",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = primaryColor
@@ -872,11 +875,58 @@ internal fun SettingsScreen(
                                                 color = primaryColor
                                             )
                                         }
+                                        HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
+                                        Text(
+                                            "URL Server Addon / WebDAV FLAC (Opsional)",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            "Tempel URL modul FLAC/ALAC atau direktori WebDAV agar streaming memakai sumber lossless eksternal.",
+                                            fontSize = 11.sp,
+                                            color = TextInk.copy(alpha = 0.6f)
+                                        )
+                                        OutlinedTextField(
+                                            value = addonDraft,
+                                            onValueChange = { addonDraft = it },
+                                            placeholder = { Text("https://... (opsional)") },
+                                            singleLine = true
+                                        )
+                                        if (addonDraft.isNotBlank()) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    addonStatus = "Menguji koneksi..."
+                                                    modScope.launch(
+                                                        kotlinx.coroutines.Dispatchers.IO
+                                                    ) {
+                                                        val r = com.swara.nativeapp.data.SwaraHiResAudio
+                                                            .testLosslessModule(addonDraft)
+                                                        addonStatus = r.getOrElse {
+                                                            "Gagal: ${it.message ?: "Error"}"
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("Test Koneksi", color = primaryColor) }
+                                        }
+                                        if (addonStatus != null) {
+                                            Text(
+                                                addonStatus!!,
+                                                fontSize = 12.sp,
+                                                color = primaryColor
+                                            )
+                                        }
                                     }
                                 },
                                 confirmButton = {
+                                    TextButton(onClick = {
+                                        onSaveLosslessModuleUrl(addonDraft)
+                                        showSourcesDialog = false
+                                    }) { Text("Simpan", color = primaryColor) }
+                                },
+                                dismissButton = {
                                     TextButton(onClick = { showSourcesDialog = false }) {
-                                        Text("Selesai", color = primaryColor)
+                                        Text("Batal", color = TextInk)
                                     }
                                 }
                             )
