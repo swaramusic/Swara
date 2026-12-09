@@ -426,5 +426,22 @@ class SwaraCoreLogicTest {
         assertNotNull(match)
         assertEquals(320, match!!.bitrateKbps)
         assertEquals("https://aac.saavncdn.com/123/abc_320.mp4", match.streamUrl)
+
+        val davXml = """
+            <D:multistatus xmlns:D="DAV:">
+              <D:response><D:href>/music/01%20-%20Sample%20Track.flac</D:href></D:response>
+              <D:response><D:href>/music/cover.jpg</D:href></D:response>
+            </D:multistatus>
+        """.trimIndent()
+        val davHits = com.swara.nativeapp.data.SwaraWebDavSource.parsePropfindAudioHrefs(
+            davXml,
+            "https://cloud.example.com/remote.php/dav/files/user/music/"
+        )
+        assertEquals(1, davHits.size)
+        assertEquals("01 - Sample Track", davHits[0].first)
+        assertEquals(
+            "https://cloud.example.com/music/01%20-%20Sample%20Track.flac",
+            davHits[0].second
+        )
     }
 }
