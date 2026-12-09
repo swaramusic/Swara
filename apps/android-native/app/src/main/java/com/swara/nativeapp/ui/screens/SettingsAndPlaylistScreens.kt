@@ -1013,6 +1013,45 @@ internal fun SettingsScreen(
                                 )
                             )
                         }
+                        val (spatialActive, spatialSub) = remember(expandedGroup) {
+                            com.swara.nativeapp.data.SwaraHiResAudio.describeSpatialAudioStatus(
+                                context
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.SurroundSound,
+                                contentDescription = null,
+                                tint = TextInk.copy(alpha = if (spatialActive) 1f else 0.55f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Dolby Atmos / Spatial Audio",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = TextInk.copy(alpha = if (spatialActive) 1f else 0.65f)
+                                )
+                                Text(
+                                    spatialSub,
+                                    fontSize = 12.sp,
+                                    color = TextInk.copy(alpha = 0.55f)
+                                )
+                            }
+                            Switch(
+                                checked = spatialActive,
+                                enabled = false,
+                                onCheckedChange = {},
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primaryColor
+                                )
+                            )
+                        }
                         Text(
                             "On Wi-Fi: ${audioQualityWifi.uppercase()}",
                             fontSize = 12.sp,

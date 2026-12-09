@@ -798,34 +798,103 @@ class YouTubeMusicClient {
                     val arr = getJsonArray(searchUrl)
                         ?: getJsonArray("https://lrclib.net/api/search?q=${java.net.URLEncoder.encode("$cleanTitle $cleanArtist".trim(), "UTF-8")}")
                     pickBestLyricsCandidate(arr, cleanTitle, cleanArtist, durationSec)
-                } ?: return@withContext null
+                }
 
-                val synced = obj.optString("syncedLyrics")
-                if (synced.isNotBlank()) {
-                    val parsed = parseLrc(synced)
-                    if (parsed.isNotEmpty()) {
-                        return@withContext LyricsData(
-                            synced = true,
-                            lines = parsed
-                        )
+                if (obj != null) {
+                    val synced = obj.optString("syncedLyrics")
+                    if (synced.isNotBlank()) {
+                        val parsed = parseLrc(synced)
+                        if (parsed.isNotEmpty()) {
+                            return@withContext LyricsData(synced = true, lines = parsed)
+                        }
+                    }
+                    val plain = obj.optString("plainLyrics")
+                    if (plain.isNotBlank()) {
+                        val lines = plain.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                            .map { LyricLine(0L, it) }
+                        if (lines.isNotEmpty()) {
+                            return@withContext LyricsData(synced = false, lines = lines)
+                        }
                     }
                 }
-                val plain = obj.optString("plainLyrics")
-                if (plain.isNotBlank()) {
-                    val lines = plain.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                        .map { LyricLine(0L, it) }
-                    if (lines.isNotEmpty()) {
-                        return@withContext LyricsData(
-                            synced = false,
-                            lines = lines
-                        )
-                    }
-                }
-                null
+                fetchLyricsPlusFallback(cleanTitle, cleanArtist, durationSec)
+                    ?: fetchKugouLyricsFallback(cleanTitle, cleanArtist, durationSec)
             } catch (_: Exception) {
                 null
             }
         }
+
+    private fun fetchLyricsPlusFallback(
+        title: String,
+        artist: String,
+        durationSec: Int
+    ): LyricsData? = runCatching {
+        val t = java.net.URLEncoder.encode(title, "UTF-8")
+        val a = java.net.URLEncoder.encode(artist, "UTF-8")
+        val dur = if (durationSec > 0) "&duration=$durationSec" else ""
+        val obj = getJsonObject("https://lyricsplus.binimum.org/v2/lyrics/get?title=$t&artist=$a$dur")
+            ?: return@runCatching null
+        val lyricsArr = obj.optJSONArray("lyrics") ?: return@runCatching null
+        val out = mutableListOf<LyricLine>()
+        for (i in 0 until lyricsArr.length()) {
+            val item = lyricsArr.optJSONObject(i) ?: continue
+            val timeMs = item.optLong("time", -1L)
+            val text = item.optString("text").trim()
+            if (text.isNotEmpty() && timeMs >= 0L) {
+                val syllabus = item.optJSONArray("syllabus")
+                val words = if (syllabus != null && syllabus.length() > 0) {
+                    (0 until syllabus.length()).mapNotNull { j ->
+                        val s = syllabus.optJSONObject(j) ?: return@mapNotNull null
+                        val wt = s.optString("text").trim()
+                        val wTime = s.optLong("time", -1L)
+                        if (wt.isNotEmpty() && wTime >= 0L) {
+                            com.swara.nativeapp.model.LyricWord(
+                                wTime,
+                                wt
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+                out.add(LyricLine(timeMs, text, words = words))
+            }
+        }
+        if (out.isNotEmpty()) {
+            LyricsData(
+                synced = true,
+                lines = out.sortedBy { it.startMs }
+            )
+        } else {
+            null
+        }
+    }.getOrNull()
+
+    private fun fetchKugouLyricsFallback(
+        title: String,
+        artist: String,
+        durationSec: Int
+    ): LyricsData? = runCatching {
+        val kw = java.net.URLEncoder.encode("$title $artist".trim(), "UTF-8")
+        val durMs = (durationSec.coerceAtLeast(1) * 1000)
+        val searchObj = getJsonObject(
+            "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=$kw&duration=$durMs"
+        ) ?: return@runCatching null
+        val first = searchObj.optJSONArray("candidates")?.optJSONObject(0) ?: return@runCatching null
+        val id = first.optString("id")
+        val key = first.optString("accesskey")
+        if (id.isBlank() || key.isBlank()) return@runCatching null
+        val dlObj = getJsonObject(
+            "https://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$key&fmt=lrc"
+        ) ?: return@runCatching null
+        val contentB64 = dlObj.optString("content").trim()
+        if (contentB64.isBlank()) return@runCatching null
+        val decoded = String(java.util.Base64.getDecoder().decode(contentB64), Charsets.UTF_8)
+        val parsed = parseLrc(decoded)
+        if (parsed.isNotEmpty()) LyricsData(synced = true, lines = parsed) else null
+    }.getOrNull()
 
     private fun pickBestLyricsCandidate(
         arr: JSONArray?,

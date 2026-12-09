@@ -248,6 +248,26 @@ class SwaraPlaybackService : MediaLibraryService() {
             if (id.isNotBlank()) trackMetaMap[id] = title to artist
         }
 
+        fun togglePlayPauseFromTile(): Boolean {
+            val svc = activeService ?: return false
+            val exo = svc.player ?: return false
+            svc.mainHandler.post {
+                if (exo.isPlaying) {
+                    exo.pause()
+                } else {
+                    if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
+                    exo.play()
+                }
+            }
+            return true
+        }
+
+        fun tilePlaybackSummary(): Pair<Boolean, String?> {
+            val exo = activeService?.player ?: return false to null
+            val title = exo.currentMediaItem?.mediaMetadata?.title?.toString()
+            return exo.isPlaying to title
+        }
+
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         fun applyAudioOffload(enabled: Boolean) {
             audioOffloadEnabled = enabled
