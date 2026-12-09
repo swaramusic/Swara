@@ -43,12 +43,23 @@
     {
       "imports": {
         "react": "https://esm.sh/react@18.3.1",
+        "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
+        "react-dom": "https://esm.sh/react-dom@18.3.1",
         "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
         "three": "https://esm.sh/three@0.170.0",
-        "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/"
+        "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/",
+        "gsap": "https://esm.sh/gsap@3.12.5",
+        "gsap/ScrollTrigger": "https://esm.sh/gsap@3.12.5/ScrollTrigger",
+        "lenis": "https://esm.sh/lenis@1.1.18",
+        "motion/react": "https://esm.sh/motion@11.15.0/react?external=react,react-dom"
       }
     }
   </script>
+  <style>
+    html.lenis, html.lenis body { height: auto; }
+    .lenis.lenis-smooth { scroll-behavior: auto !important; }
+    .lenis.lenis-stopped { overflow: hidden; }
+  </style>
 </head>
 <body class="bg-[#0B0F17] text-[#F2F5FA] antialiased selection:bg-[#2563EB] selection:text-white overflow-x-hidden">
   <div id="root"></div>
@@ -58,6 +69,12 @@
     import { createRoot } from 'react-dom/client';
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import gsap from 'gsap';
+    import { ScrollTrigger } from 'gsap/ScrollTrigger';
+    import Lenis from 'lenis';
+    import { MotionConfig, motion, AnimatePresence } from 'motion/react';
+
+    gsap.registerPlugin(ScrollTrigger);
 
     const h = React.createElement;
     // Google Apps Script Web App URL for real-time Google Sheets suggestions:
@@ -216,6 +233,8 @@
     ];
 
     function App() {
+      const appRef = useRef(null);
+      const lenisRef = useRef(null);
       const [release, setRelease] = useState({ tag: 'v1.1.0', url: RELEASES_URL, label: 'Download APK', hasDirectApk: false });
       const [showSupport, setShowSupport] = useState(false);
       const [selectedSupporter, setSelectedSupporter] = useState(null);
@@ -225,6 +244,108 @@
       const [fbMsg, setFbMsg] = useState('');
       const [fbStatus, setFbStatus] = useState({ type: '', text: '' });
       const [sending, setSending] = useState(false);
+
+      useEffect(() => {
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const lenis = new Lenis({
+          duration: reducedMotion ? 0 : 1.15,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          smoothWheel: !reducedMotion,
+          wheelMultiplier: 1,
+          touchMultiplier: 1.5,
+        });
+        lenisRef.current = lenis;
+        lenis.on('scroll', ScrollTrigger.update);
+
+        const onTick = (time) => lenis.raf(time * 1000);
+        gsap.ticker.add(onTick);
+        gsap.ticker.lagSmoothing(0);
+
+        const ctx = gsap.context(() => {
+          if (reducedMotion) return;
+
+          gsap.from('.hero-stagger', {
+            y: 26,
+            opacity: 0,
+            duration: 0.75,
+            stagger: 0.1,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+          });
+
+          gsap.from('.hero-3d', {
+            scale: 0.92,
+            opacity: 0,
+            duration: 0.9,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+          });
+
+          gsap.to('.hero-3d', {
+            y: -24,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: '.hero-section',
+              start: 'top top',
+              end: 'bottom top',
+              scrub: true,
+            },
+          });
+
+          gsap.from('.capability-card', {
+            y: 28,
+            opacity: 0,
+            duration: 0.65,
+            stagger: 0.06,
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: {
+              trigger: '#features',
+              start: 'top 82%',
+              once: true,
+            },
+          });
+
+          gsap.from('.faq-item', {
+            y: 20,
+            opacity: 0,
+            duration: 0.55,
+            stagger: 0.08,
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: {
+              trigger: '#faq',
+              start: 'top 85%',
+              once: true,
+            },
+          });
+        }, appRef);
+
+        return () => {
+          ctx.revert();
+          gsap.ticker.remove(onTick);
+          lenis.destroy();
+          lenisRef.current = null;
+        };
+      }, []);
+
+      useEffect(() => {
+        if (!lenisRef.current) return;
+        if (showSupport || showSuggestions) {
+          lenisRef.current.stop();
+        } else {
+          lenisRef.current.start();
+        }
+      }, [showSupport, showSuggestions]);
+
+      const scrollToSection = (e, target) => {
+        e.preventDefault();
+        if (lenisRef.current) {
+          lenisRef.current.scrollTo(target, { offset: -12 });
+        } else {
+          document.querySelector(target)?.scrollIntoView({ behavior: 'smooth' });
+        }
+      };
 
       useEffect(() => {
         fetch('https://api.github.com/repos/swaramusic/Swara/releases/latest')
@@ -272,41 +393,50 @@
       }
 
       return h(
-        'div',
-        { className: 'min-h-screen flex flex-col justify-between bg-[#0D1524]' },
-        [
-          h('header', { key: 'nav', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4 border-b border-white/[0.06]' }, [
-            h('a', { href: '#top', className: 'flex items-center gap-2.5' }, [
-              h('img', { src: './logo.png', alt: 'Swara Logo', className: 'w-8 h-8 rounded-lg object-contain bg-white' }),
-              h('span', { className: 'font-semibold tracking-tight text-base sm:text-lg text-[#F2F1E8]' }, 'Swara'),
-            ]),
-            h('nav', { className: 'flex items-center gap-5 sm:gap-6 text-xs sm:text-sm text-white/70' }, [
-              h('a', { href: '#features', className: 'hidden sm:inline hover:text-white transition-colors' }, 'Features'),
-              h('a', { href: '#faq', className: 'hidden sm:inline hover:text-white transition-colors' }, 'FAQ'),
-              h('button', { onClick: () => setShowSuggestions(true), className: 'hover:text-white transition-colors cursor-pointer' }, 'Suggestions'),
-              h('button', { onClick: () => setShowSupport(true), className: 'hover:text-white transition-colors cursor-pointer' }, 'Support'),
-              h('a', { href: 'https://github.com/swaramusic/Swara', target: '_blank', rel: 'noopener noreferrer', className: 'hover:text-white transition-colors' }, 'GitHub'),
-            ]),
-          ]),
-
-          h('main', { key: 'main', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center my-auto' }, [
-            h('div', { className: 'space-y-4 text-center md:text-left order-2 md:order-1' }, [
-              h('h1', { className: 'text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-tight text-[#F2F1E8]' }, 'Swara'),
-              h('p', { className: 'text-white/70 text-sm sm:text-base max-w-md mx-auto md:mx-0 leading-relaxed' }, 'Ad-free YouTube Music and lossless local audio player for Android'),
-              h('div', { className: 'flex flex-col sm:flex-row items-stretch sm:items-center justify-center md:justify-start gap-3 pt-2' }, [
-                h('a', {
-                  href: release.url,
-                  ...(release.hasDirectApk ? { download: '' } : { target: '_blank', rel: 'noopener noreferrer' }),
-                  className: 'px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] font-medium text-sm text-white transition-colors text-center',
-                }, release.label),
-                h('button', {
-                  onClick: () => setShowSupport(true),
-                  className: 'px-6 py-3 rounded-xl bg-[#131D31] hover:bg-[#192640] border border-white/[0.08] font-medium text-sm text-[#F2F1E8] transition-colors cursor-pointer text-center',
-                }, 'Support'),
+        MotionConfig,
+        { reducedMotion: 'user' },
+        h(
+          'div',
+          { ref: appRef, id: 'top', className: 'min-h-screen flex flex-col justify-between bg-[#0D1524]' },
+          [
+            h('header', { key: 'nav', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4 border-b border-white/[0.06]' }, [
+              h('a', { href: '#top', onClick: (e) => scrollToSection(e, '#top'), className: 'flex items-center gap-2.5' }, [
+                h('img', { src: './logo.png', alt: 'Swara Logo', className: 'w-8 h-8 rounded-lg object-contain bg-white' }),
+                h('span', { className: 'font-semibold tracking-tight text-base sm:text-lg text-[#F2F1E8]' }, 'Swara'),
+              ]),
+              h('nav', { className: 'flex items-center gap-5 sm:gap-6 text-xs sm:text-sm text-white/70' }, [
+                h('a', { href: '#features', onClick: (e) => scrollToSection(e, '#features'), className: 'hidden sm:inline hover:text-white transition-colors' }, 'Features'),
+                h('a', { href: '#faq', onClick: (e) => scrollToSection(e, '#faq'), className: 'hidden sm:inline hover:text-white transition-colors' }, 'FAQ'),
+                h('button', { onClick: () => setShowSuggestions(true), className: 'hover:text-white transition-colors cursor-pointer' }, 'Suggestions'),
+                h('button', { onClick: () => setShowSupport(true), className: 'hover:text-white transition-colors cursor-pointer' }, 'Support'),
+                h('a', { href: 'https://github.com/swaramusic/Swara', target: '_blank', rel: 'noopener noreferrer', className: 'hover:text-white transition-colors' }, 'GitHub'),
               ]),
             ]),
-            h('div', { key: '3dwrap', className: 'order-1 md:order-2 w-full' }, h(Headphone3D)),
-          ]),
+
+            h('main', { key: 'main', className: 'hero-section max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center my-auto' }, [
+              h('div', { className: 'space-y-4 text-center md:text-left order-2 md:order-1' }, [
+                h('h1', { className: 'hero-stagger text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-tight text-[#F2F1E8]' }, 'Swara'),
+                h('p', { className: 'hero-stagger text-white/70 text-sm sm:text-base max-w-md mx-auto md:mx-0 leading-relaxed' }, 'Ad-free YouTube Music and lossless local audio player for Android'),
+                h('div', { className: 'hero-stagger flex flex-col sm:flex-row items-stretch sm:items-center justify-center md:justify-start gap-3 pt-2' }, [
+                  h(motion.a, {
+                    href: release.url,
+                    ...(release.hasDirectApk ? { download: '' } : { target: '_blank', rel: 'noopener noreferrer' }),
+                    whileHover: { scale: 1.02 },
+                    whileTap: { scale: 0.97 },
+                    transition: { type: 'spring', stiffness: 420, damping: 28 },
+                    className: 'px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] font-medium text-sm text-white transition-colors text-center',
+                  }, release.label),
+                  h(motion.button, {
+                    onClick: () => setShowSupport(true),
+                    whileHover: { scale: 1.02 },
+                    whileTap: { scale: 0.97 },
+                    transition: { type: 'spring', stiffness: 420, damping: 28 },
+                    className: 'px-6 py-3 rounded-xl bg-[#131D31] hover:bg-[#192640] border border-white/[0.08] font-medium text-sm text-[#F2F1E8] transition-colors cursor-pointer text-center',
+                  }, 'Support'),
+                ]),
+              ]),
+              h('div', { key: '3dwrap', className: 'hero-3d order-1 md:order-2 w-full' }, h(Headphone3D)),
+            ]),
 
           h('section', { key: 'features', id: 'features', className: 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-12 space-y-6' }, [
             h('div', { className: 'space-y-1.5 text-center md:text-left' }, [
@@ -324,7 +454,12 @@
               ['Offline, Smart Mixes & Filters', 'Offline downloads with custom folder (SAF), Smart Auto-Playlists, Resume Position, and SFW/AI content filters.'],
               ['Open Source & Ad-Free', '100% free under GPL-3.0, zero ads, zero trackers, in-app APK auto-updater, and swara:// deep links.'],
             ].map(([title, desc]) =>
-              h('div', { key: title, className: 'p-6 rounded-2xl bg-[#131D31] border border-white/[0.08] space-y-2' }, [
+              h(motion.div, {
+                key: title,
+                whileHover: { y: -4, borderColor: 'rgba(147, 197, 253, 0.25)' },
+                transition: { type: 'spring', stiffness: 360, damping: 26 },
+                className: 'capability-card p-6 rounded-2xl bg-[#131D31] border border-white/[0.08] space-y-2',
+              }, [
                 h('h3', { className: 'font-medium text-sm sm:text-base text-[#F2F1E8]' }, title),
                 h('p', { className: 'text-xs sm:text-sm text-white/65 leading-relaxed' }, desc),
               ])
@@ -340,79 +475,122 @@
               ['How do I update to the latest version?', 'Swara checks for new GitHub releases automatically on startup, or you can tap Settings → About Swara → Check for updates.'],
             ].map(([q, a], idx) => {
               const isOpen = openFaq === idx;
-              return h('div', { key: q, className: 'rounded-2xl bg-white/[0.03] border border-white/10 overflow-hidden' }, [
+              return h('div', { key: q, className: 'faq-item rounded-2xl bg-white/[0.03] border border-white/10 overflow-hidden' }, [
                 h('button', {
                   type: 'button',
                   onClick: () => setOpenFaq(isOpen ? -1 : idx),
                   className: 'w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.03] transition cursor-pointer',
                 }, [
                   h('span', { className: 'font-semibold text-sm text-[#93C5FD]' }, q),
-                  h('span', { className: 'text-white/60 text-base leading-none shrink-0' }, isOpen ? '−' : '+'),
+                  h(motion.span, {
+                    animate: { rotate: isOpen ? 180 : 0 },
+                    transition: { duration: 0.2 },
+                    className: 'text-white/60 text-base leading-none shrink-0',
+                  }, isOpen ? '−' : '+'),
                 ]),
-                isOpen && h('div', { className: 'px-5 pb-4 text-xs sm:text-sm text-white/70 leading-relaxed border-t border-white/5 pt-3' }, a),
+                h(AnimatePresence, { initial: false },
+                  isOpen && h(motion.div, {
+                    key: 'content',
+                    initial: { height: 0, opacity: 0 },
+                    animate: { height: 'auto', opacity: 1 },
+                    exit: { height: 0, opacity: 0 },
+                    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+                    className: 'overflow-hidden',
+                  }, h('div', { className: 'px-5 pb-4 text-xs sm:text-sm text-white/70 leading-relaxed border-t border-white/5 pt-3' }, a))
+                ),
               ]);
             })),
           ]),
 
           h('footer', { key: 'foot', className: 'text-center px-4 py-6 text-xs text-white/45' }, 'swaramusic/Swara • Open Source under GPL-3.0'),
 
-          showSupport &&
-            h(
-              'div',
-              { key: 'supportModal', onClick: () => { setShowSupport(false); setSelectedSupporter(null); }, className: 'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4' },
+          h(AnimatePresence, null,
+            showSupport &&
               h(
-                'div',
-                { onClick: (e) => e.stopPropagation(), className: 'bg-[#121826] border border-white/15 rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl' },
-                selectedSupporter
-                  ? [
-                      h('div', { key: 'hdr', className: 'flex items-center justify-between gap-2' }, [
-                        h('button', { type: 'button', onClick: () => setSelectedSupporter(null), className: 'text-xs text-[#93C5FD] hover:text-white cursor-pointer' }, '← Back'),
-                        h('h2', { className: 'font-bold text-base text-white truncate' }, `Support ${selectedSupporter.name}`),
-                        h('span', { className: 'w-10' }),
-                      ]),
-                      h('div', { key: 'qr', className: 'bg-white rounded-2xl p-3 mx-auto w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center' }, [
-                        h('img', { src: selectedSupporter.qr, alt: `Support ${selectedSupporter.name}`, className: 'w-full h-full object-contain' }),
-                      ]),
-                      h('p', { key: 'hint', className: 'text-xs text-white/60 text-center' }, 'Scan with any QRIS-compatible e-wallet or banking app worldwide'),
-                      h('button', { key: 'close', onClick: () => { setShowSupport(false); setSelectedSupporter(null); }, className: 'w-full py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-xs font-semibold text-white/80 cursor-pointer transition' }, 'Close'),
-                    ]
-                  : [
-                      h('div', { key: 'hdr', className: 'flex items-center justify-between' }, [
-                        h('div', null, [
-                          h('h2', { className: 'font-bold text-lg text-white' }, 'Support Team'),
-                          h('p', { className: 'text-xs text-white/55' }, 'Select a developer or collaborator to support'),
-                        ]),
-                        h('button', { type: 'button', onClick: () => setShowSupport(false), className: 'w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-white/60 hover:text-white cursor-pointer transition' }, '✕'),
-                      ]),
-                      h('div', { key: 'list', className: 'space-y-2.5' }, CONTRIBUTORS.map((person) =>
-                        h('div', {
-                          key: person.id,
-                          onClick: () => setSelectedSupporter(person),
-                          className: 'flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 cursor-pointer transition',
-                        }, [
-                          h('img', { src: person.avatar, alt: person.name, className: 'w-11 h-11 rounded-full object-cover bg-white/10 shrink-0' }),
-                          h('div', { className: 'flex-1 min-w-0' }, [
-                            h('p', { className: 'font-bold text-sm text-white truncate' }, person.name),
-                            h('p', { className: 'text-xs text-white/60 truncate' }, person.role),
-                          ]),
-                          h('span', { className: 'px-3 py-1.5 rounded-full bg-[#2563EB]/20 text-[#93C5FD] text-xs font-semibold shrink-0' }, 'Support'),
-                        ])
-                      )),
-                    ]
-              )
-            ),
-
-          showSuggestions &&
-            h(
-              'div',
-              { key: 'fbModal', onClick: () => setShowSuggestions(false), className: 'fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4' },
-              h(
-                'form',
+                motion.div,
                 {
-                  onSubmit: submitSuggestion,
-                  onClick: (e) => e.stopPropagation(),
-                  className: 'bg-[#121826] border border-white/15 rounded-3xl p-5 sm:p-6 max-w-md w-full max-h-[90dvh] overflow-y-auto space-y-4 shadow-2xl',
+                  key: 'supportModal',
+                  initial: { opacity: 0 },
+                  animate: { opacity: 1 },
+                  exit: { opacity: 0 },
+                  transition: { duration: 0.2 },
+                  onClick: () => { setShowSupport(false); setSelectedSupporter(null); },
+                  className: 'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4',
                 },
+                h(
+                  motion.div,
+                  {
+                    initial: { opacity: 0, scale: 0.94, y: 12 },
+                    animate: { opacity: 1, scale: 1, y: 0 },
+                    exit: { opacity: 0, scale: 0.96, y: 8 },
+                    transition: { type: 'spring', stiffness: 380, damping: 28 },
+                    onClick: (e) => e.stopPropagation(),
+                    className: 'bg-[#121826] border border-white/15 rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl',
+                  },
+                  selectedSupporter
+                    ? [
+                        h('div', { key: 'hdr', className: 'flex items-center justify-between gap-2' }, [
+                          h('button', { type: 'button', onClick: () => setSelectedSupporter(null), className: 'text-xs text-[#93C5FD] hover:text-white cursor-pointer' }, '← Back'),
+                          h('h2', { className: 'font-bold text-base text-white truncate' }, `Support ${selectedSupporter.name}`),
+                          h('span', { className: 'w-10' }),
+                        ]),
+                        h('div', { key: 'qr', className: 'bg-white rounded-2xl p-3 mx-auto w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center' }, [
+                          h('img', { src: selectedSupporter.qr, alt: `Support ${selectedSupporter.name}`, className: 'w-full h-full object-contain' }),
+                        ]),
+                        h('p', { key: 'hint', className: 'text-xs text-white/60 text-center' }, 'Scan with any QRIS-compatible e-wallet or banking app worldwide'),
+                        h('button', { key: 'close', onClick: () => { setShowSupport(false); setSelectedSupporter(null); }, className: 'w-full py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-xs font-semibold text-white/80 cursor-pointer transition' }, 'Close'),
+                      ]
+                    : [
+                        h('div', { key: 'hdr', className: 'flex items-center justify-between' }, [
+                          h('div', null, [
+                            h('h2', { className: 'font-bold text-lg text-white' }, 'Support Team'),
+                            h('p', { className: 'text-xs text-white/55' }, 'Select a developer or collaborator to support'),
+                          ]),
+                          h('button', { type: 'button', onClick: () => setShowSupport(false), className: 'w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-white/60 hover:text-white cursor-pointer transition' }, '✕'),
+                        ]),
+                        h('div', { key: 'list', className: 'space-y-2.5' }, CONTRIBUTORS.map((person) =>
+                          h('div', {
+                            key: person.id,
+                            onClick: () => setSelectedSupporter(person),
+                            className: 'flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 cursor-pointer transition',
+                          }, [
+                            h('img', { src: person.avatar, alt: person.name, className: 'w-11 h-11 rounded-full object-cover bg-white/10 shrink-0' }),
+                            h('div', { className: 'flex-1 min-w-0' }, [
+                              h('p', { className: 'font-bold text-sm text-white truncate' }, person.name),
+                              h('p', { className: 'text-xs text-white/60 truncate' }, person.role),
+                            ]),
+                            h('span', { className: 'px-3 py-1.5 rounded-full bg-[#2563EB]/20 text-[#93C5FD] text-xs font-semibold shrink-0' }, 'Support'),
+                          ])
+                        )),
+                      ]
+                )
+              )
+          ),
+
+          h(AnimatePresence, null,
+            showSuggestions &&
+              h(
+                motion.div,
+                {
+                  key: 'fbModal',
+                  initial: { opacity: 0 },
+                  animate: { opacity: 1 },
+                  exit: { opacity: 0 },
+                  transition: { duration: 0.2 },
+                  onClick: () => setShowSuggestions(false),
+                  className: 'fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4',
+                },
+                h(
+                  motion.form,
+                  {
+                    initial: { opacity: 0, scale: 0.94, y: 12 },
+                    animate: { opacity: 1, scale: 1, y: 0 },
+                    exit: { opacity: 0, scale: 0.96, y: 8 },
+                    transition: { type: 'spring', stiffness: 380, damping: 28 },
+                    onSubmit: submitSuggestion,
+                    onClick: (e) => e.stopPropagation(),
+                    className: 'bg-[#121826] border border-white/15 rounded-3xl p-5 sm:p-6 max-w-md w-full max-h-[90dvh] overflow-y-auto space-y-4 shadow-2xl',
+                  },
                 [
                   h('div', { className: 'flex items-start justify-between gap-3' }, [
                     h('div', { className: 'space-y-1' }, [
@@ -467,9 +645,11 @@
                   ]),
                 ]
               )
-            ),
+            )
+          ),
         ]
-      );
+      )
+    );
     }
 
     createRoot(document.getElementById('root')).render(h(App));
