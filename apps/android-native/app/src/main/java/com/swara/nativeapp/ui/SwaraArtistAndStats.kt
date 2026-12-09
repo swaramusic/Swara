@@ -115,16 +115,18 @@ fun SwaraViewModel.toggleFollowArtist(name: String) {
         prefs.edit().putString("followed_artists", arr.toString()).apply()
 
         var nextImgs = st.artistImages
-        if (!exists && nextImgs[clean].isNullOrBlank()) {
-            val candidate =
-                st.openedArtistImage.takeIf {
-                    st.openedArtistName.equals(clean, ignoreCase = true) && it.isNotBlank()
-                } ?: (st.recentTracks + st.likedTracks + st.homeTracks)
-                    .firstOrNull { it.artist.contains(clean, ignoreCase = true) && it.artworkUrl.isNotBlank() }
-                    ?.artworkUrl
-            if (!candidate.isNullOrBlank()) {
-                nextImgs = nextImgs + (clean to candidate)
+        if (!exists) {
+            val openedArt = st.openedArtistImage.takeIf {
+                st.openedArtistName.equals(clean, ignoreCase = true) &&
+                    it.isNotBlank() &&
+                    !it.contains("i.ytimg.com/vi/")
+            }
+            if (!openedArt.isNullOrBlank()) {
+                nextImgs = nextImgs + (clean to openedArt)
                 saveArtistImages(nextImgs)
+                val verified = prefs.getStringSet("artist_images_verified", emptySet())?.toMutableSet() ?: mutableSetOf()
+                verified.add(clean)
+                prefs.edit().putStringSet("artist_images_verified", verified).apply()
             } else {
                 needsFetch = true
             }
@@ -139,17 +141,25 @@ internal fun SwaraViewModel.resolveMissingArtistImages(names: List<String>) {
     viewModelScope.launch {
         val st = _ui.value
         val updated = st.artistImages.toMutableMap()
+        val verified = prefs.getStringSet("artist_images_verified", emptySet())?.toMutableSet() ?: mutableSetOf()
         var changed = false
+        var verifiedChanged = false
         for (name in names) {
             val existing = updated[name]
-            if (!existing.isNullOrBlank() && !existing.contains("i.ytimg.com/vi/")) continue
+            val isVerified = name in verified
+            if (isVerified && !existing.isNullOrBlank() && !existing.contains("i.ytimg.com/vi/")) continue
             val img = runCatching {
                 yt.fetchArtistPhotoUrl(name, hl = st.language, gl = st.country)
             }.getOrNull()
             if (!img.isNullOrBlank()) {
                 updated[name] = img
+                verified.add(name)
                 changed = true
+                verifiedChanged = true
             }
+        }
+        if (verifiedChanged) {
+            prefs.edit().putStringSet("artist_images_verified", verified).apply()
         }
         if (changed) {
             saveArtistImages(updated)
@@ -218,6 +228,7 @@ internal fun SwaraViewModel.recordPlayStats(track: Track) {
             topSongs = loadTopSongs()
         )
     }
+    resolveMissingArtistImages(listOf(cleanArtist))
 }
 
 internal fun SwaraViewModel.loadTopArtists(): List<Pair<String, Int>> = runCatching {
