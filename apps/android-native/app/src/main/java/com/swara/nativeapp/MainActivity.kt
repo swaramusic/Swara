@@ -1127,6 +1127,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 audioQualityWifi = state.audioQualityWifi,
                                 audioQualityMobile = state.audioQualityMobile,
                                 audioOffloadEnabled = state.audioOffloadEnabled,
+                                jiosaavnEnabled = state.jiosaavnEnabled,
+                                directSourceStreamEnabled = state.directSourceStreamEnabled,
                                 contentFilterMode = state.contentFilterMode,
                                 filterAiContent = state.filterAiContent,
                                 sleepRemainingSec = state.sleepTimerRemainingSec,
@@ -1153,6 +1155,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                     )
                                 },
                                 onToggleAudioOffload = { vm.setAudioOffload(it) },
+                                onToggleJioSaavn = { vm.setJioSaavnEnabled(it) },
+                                onToggleDirectSourceStream = { vm.setDirectSourceStream(it) },
                                 onSelectContentFilter = { vm.setContentFilterMode(it) },
                                 onToggleFilterAiContent = { vm.setFilterAiContent(it) },
                                 onExportBackup = { uri, cb -> vm.exportBackupToUri(uri, cb) },

@@ -401,4 +401,30 @@ class SwaraCoreLogicTest {
         assertEquals("Living Room TV", dev!!.name)
         assertEquals("http://192.168.1.50:49152/upnp/control/AVTransport1", dev.controlUrl)
     }
+
+    @Test
+    fun jiosaavnSource_decryptsAndUpgradesBitrateCleanly() {
+        val rawUrl = "http://aac.saavncdn.com/123/abc_96.mp4"
+        val cipher = javax.crypto.Cipher.getInstance("DES/ECB/PKCS5Padding")
+        cipher.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec("38346591".toByteArray(Charsets.UTF_8), "DES")
+        )
+        val enc = java.util.Base64.getEncoder().encodeToString(
+            cipher.doFinal(rawUrl.toByteArray(Charsets.UTF_8))
+        )
+        val json = """
+            {"results":[{"title":"Beautiful Again","subtitle":"Beartooth",
+            "more_info":{"encrypted_media_url":"$enc","artistMap":{"primary_artists":[{"name":"Beartooth"}]}}}]}
+        """.trimIndent()
+        val match = com.swara.nativeapp.data.SwaraJioSaavnSource.parseBestMatch(
+            json,
+            "Beautiful Again",
+            "Beartooth",
+            320
+        )
+        assertNotNull(match)
+        assertEquals(320, match!!.bitrateKbps)
+        assertEquals("https://aac.saavncdn.com/123/abc_320.mp4", match.streamUrl)
+    }
 }
