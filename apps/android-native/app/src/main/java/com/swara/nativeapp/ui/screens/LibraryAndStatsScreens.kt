@@ -904,6 +904,7 @@ internal fun StatsScreen(
     topSongs: List<Pair<Track, Int>>,
     topArtists: List<Pair<String, Int>>,
     artistImages: Map<String, String>,
+    dailyPlayCounts: Map<String, Int> = emptyMap(),
     primaryColor: Color,
     onOpenRecap: () -> Unit,
     onOpenFriendsStats: () -> Unit,
@@ -931,6 +932,92 @@ internal fun StatsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 196.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "1w" to "7 days",
+                        "1m" to "30 days",
+                        "all" to "All time"
+                    ).forEach { (id, label) ->
+                        val active = timeframe == id
+                        Surface(
+                            color = if (active) primaryColor else TextInk.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clip(
+                                RoundedCornerShape(50)
+                            ).clickable { timeframe = id }
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) Color.White else TextInk,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            if (dailyPlayCounts.isNotEmpty()) {
+                item {
+                    val today = java.time.LocalDate.now()
+                    val last14 = (13 downTo 0).map { offset ->
+                        val d = today.minusDays(offset.toLong())
+                        d.toString() to (dailyPlayCounts[d.toString()] ?: 0)
+                    }
+                    val maxBar = (last14.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+                    Surface(
+                        color = CardDark,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                "Last 14 days",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextInk
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(74.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                last14.forEach { (_, cnt) ->
+                                    val frac = if (cnt > 0) {
+                                        (cnt.toFloat() / maxBar).coerceIn(
+                                            0.14f,
+                                            1f
+                                        )
+                                    } else {
+                                        0.06f
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(frac)
+                                            .clip(
+                                                RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+                                            )
+                                            .background(
+                                                if (cnt > 0) {
+                                                    primaryColor
+                                                } else {
+                                                    TextInk.copy(
+                                                        alpha = 0.14f
+                                                    )
+                                                }
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // Recap Row (clean Material 3 flat row)
             item {
                 Row(
@@ -1626,6 +1713,7 @@ internal fun RecapFullScreenOverlay(
     topSongs: List<Pair<Track, Int>>,
     topArtists: List<Pair<String, Int>>,
     artistImages: Map<String, String>,
+    dailyPlayCounts: Map<String, Int> = emptyMap(),
     primaryColor: Color,
     onClose: () -> Unit
 ) {

@@ -49,6 +49,10 @@ internal fun HomeScreen(
     downloadingIds: Set<String>,
     primaryColor: Color,
     glowColor: Color = primaryColor,
+    showGreetingOnHome: Boolean = true,
+    showRecentOnHome: Boolean = true,
+    cardCornerStyle: String = "medium",
+    listDensityCompact: Boolean = false,
     onSelectMood: (String) -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
     onToggleLike: (Track) -> Unit,
@@ -71,7 +75,7 @@ internal fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                S.home,
+                if (showGreetingOnHome) greetingText() else S.home,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
@@ -89,9 +93,13 @@ internal fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // SoundCloud-inspired "Your likes" + 2x2 quick-pick grid
-            val quickGrid = recent.filter { it.browseId.isBlank() }.ifEmpty {
-                shelves.flatMap { it.tracks }.filter { it.browseId.isBlank() }
-            }.distinctBy { it.id }.take(4)
+            val quickGrid = if (showRecentOnHome) {
+                recent.filter { it.browseId.isBlank() }.ifEmpty {
+                    shelves.flatMap { it.tracks }.filter { it.browseId.isBlank() }
+                }.distinctBy { it.id }.take(4)
+            } else {
+                emptyList()
+            }
 
             if (quickGrid.isNotEmpty()) {
                 if (likedIds.isNotEmpty()) {

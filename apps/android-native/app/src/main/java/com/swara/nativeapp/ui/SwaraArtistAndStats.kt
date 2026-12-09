@@ -207,6 +207,8 @@ internal fun SwaraViewModel.recordPlayStats(track: Track) {
     val artistJson = JSONObject(prefs.getString("artist_counts", "{}") ?: "{}")
     val cleanArtist = track.artist.trim().ifBlank { "Artis" }
     artistJson.put(cleanArtist, artistJson.optInt(cleanArtist, 0) + 1)
+    val dailyJson = JSONObject(prefs.getString("daily_play_counts", "{}") ?: "{}")
+    dailyJson.put(today, dailyJson.optInt(today, 0) + 1)
     val songJson = JSONObject(prefs.getString("song_counts", "{}") ?: "{}")
     if (track.id.isNotBlank()) {
         songJson.put(track.id, songJson.optInt(track.id, 0) + 1)
@@ -217,15 +219,18 @@ internal fun SwaraViewModel.recordPlayStats(track: Track) {
         .putInt("total_plays", plays)
         .putInt("total_seconds", secs)
         .putString("artist_counts", artistJson.toString())
+        .putString("daily_play_counts", dailyJson.toString())
         .putString("song_counts", songJson.toString())
         .apply()
+    val dailyMap = buildMap { dailyJson.keys().forEach { k -> put(k, dailyJson.optInt(k, 0)) } }
     _ui.update {
         it.copy(
             streakDays = streak,
             totalPlays = plays,
             totalMinutes = secs / 60,
             topArtists = loadTopArtists(),
-            topSongs = loadTopSongs()
+            topSongs = loadTopSongs(),
+            dailyPlayCounts = dailyMap
         )
     }
     resolveMissingArtistImages(listOf(cleanArtist))
