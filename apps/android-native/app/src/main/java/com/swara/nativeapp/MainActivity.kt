@@ -1588,14 +1588,33 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                AsyncImage(
-                                                    model = curTrack.artworkUrl,
-                                                    contentDescription = curTrack.title,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.size(
-                                                        38.dp
-                                                    ).clip(RoundedCornerShape(10.dp))
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(38.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                ) {
+                                                    AsyncImage(
+                                                        model = curTrack.artworkUrl,
+                                                        contentDescription = curTrack.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                    if (state.isPlaying) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .background(
+                                                                    Color.Black.copy(alpha = 0.38f)
+                                                                ),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            SwaraEqualizerLottie(
+                                                                isPlaying = true,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         curTrack.title,
@@ -1613,10 +1632,6 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
-                                                SwaraEqualizerLottie(
-                                                    isPlaying = state.isPlaying,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
                                                 IconButton(
                                                     onClick = { vm.toggleLike(curTrack) },
                                                     modifier = Modifier.size(34.dp)
@@ -1722,7 +1737,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                                             isBarCollapsed = false
                                                         }
                                                         .padding(
-                                                            horizontal = 12.dp,
+                                                            horizontal = 4.dp,
                                                             vertical = 5.dp
                                                         )
                                                 ) {
@@ -1746,6 +1761,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                                         lineHeight = 12.sp,
                                                         maxLines = 1,
                                                         softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
                                                         color = if (selected) {
                                                             TextInk
                                                         } else {

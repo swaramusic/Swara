@@ -722,6 +722,71 @@ class YouTubeMusicClient {
         return shelves
     }
 
+    suspend fun fetchArtistPhotoUrl(
+        artistName: String,
+        hl: String = "en",
+        gl: String = "ID"
+    ): String? = withContext(Dispatchers.IO) {
+        val clean = artistName.trim()
+        if (clean.isEmpty()) return@withContext null
+
+        val ytmUrl = runCatching {
+            val payload = JSONObject().apply {
+                put("query", clean)
+                put("params", "EgWKAQIgAWoKEAMQBBAJEAoQBQ==")
+                put("context", webRemixContext(hl, gl))
+            }
+            val root = postJson("$API/search?prettyPrint=false", payload)
+            var found: String? = null
+            fun walk(node: Any?) {
+                if (found != null || node == null) return
+                when (node) {
+                    is JSONObject -> {
+                        node.optJSONObject("musicResponsiveListItemRenderer")?.let { r ->
+                            val thumb = r.optJSONObject("thumbnail")
+                                ?.optJSONObject("musicThumbnailRenderer")
+                                ?.optJSONObject("thumbnail")
+                                ?.optJSONArray("thumbnails")
+                                ?.let { arr ->
+                                    arr.optJSONObject(
+                                        arr.length() - 1
+                                    )?.optString("url")
+                                }
+                                .orEmpty()
+                            if (thumb.startsWith("http")) {
+                                found = thumb.replace(Regex("=w\\d+-h\\d+.*"), "=w544-h544-l90-rj")
+                                return
+                            }
+                        }
+                        val keys = node.keys()
+                        while (keys.hasNext() && found == null) walk(node.opt(keys.next()))
+                    }
+                    is JSONArray -> {
+                        for (i in 0 until node.length()) {
+                            if (found != null) break
+                            walk(node.opt(i))
+                        }
+                    }
+                }
+            }
+            walk(root)
+            found
+        }.getOrNull()
+
+        ytmUrl ?: runCatching<String?> {
+            val enc = java.net.URLEncoder.encode(clean, "UTF-8")
+            val req = okhttp3.Request.Builder()
+                .url("https://api.deezer.com/search/artist?q=$enc")
+                .header("User-Agent", "Mozilla/5.0")
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@use null
+                val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("data") ?: return@use null
+                arr.optJSONObject(0)?.optString("picture_big")?.takeIf { it.startsWith("http") }
+            }
+        }.getOrNull()
+    }
+
     suspend fun searchTracks(query: String, hl: String = "id", gl: String = "ID"): List<Track> =
         withContext(Dispatchers.IO) {
             val payload = JSONObject().apply {
