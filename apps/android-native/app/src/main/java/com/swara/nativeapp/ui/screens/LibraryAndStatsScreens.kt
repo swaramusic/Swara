@@ -1203,10 +1203,9 @@ internal fun StatsScreen(
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(topArtists) { idx, (name, count) ->
-                            val imgUrl = artistImages[name]
-                                ?: recentTracks.firstOrNull {
-                                    it.artist.contains(name, ignoreCase = true) && it.artworkUrl.isNotBlank()
-                                }?.artworkUrl
+                            val imgUrl = artistImages[name]?.takeUnless {
+                                it.contains("i.ytimg.com/vi/")
+                            }
                             Column(
                                 modifier = Modifier
                                     .width(136.dp)
