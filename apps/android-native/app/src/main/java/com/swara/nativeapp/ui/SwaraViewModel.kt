@@ -137,6 +137,30 @@ data class SwaraUiState(
     val audioOffloadEnabled: Boolean = false,
     val jiosaavnEnabled: Boolean = true,
     val directSourceStreamEnabled: Boolean = false,
+    val paletteStyle: String = "tonal",
+    val listDensityCompact: Boolean = false,
+    val cardCornerStyle: String = "medium",
+    val showGreetingOnHome: Boolean = true,
+    val showRecentOnHome: Boolean = true,
+    val startPage: String = "home",
+    val squigglySeekbarEnabled: Boolean = true,
+    val autoplaySimilar: Boolean = true,
+    val prevRestartsAfterSec: Int = 3,
+    val seekDurationSec: Int = 10,
+    val lyricsFontSize: String = "medium",
+    val lyricsBlurInactive: Boolean = false,
+    val lyricsOffsetMs: Int = 0,
+    val autoScrollLyrics: Boolean = true,
+    val tapLyricsToSeek: Boolean = true,
+    val saveListenHistory: Boolean = true,
+    val saveSearchHistory: Boolean = true,
+    val hideVideoSongs: Boolean = false,
+    val hideShortSongs: Boolean = false,
+    val minSongDurationSec: Int = 30,
+    val blockedArtists: Set<String> = emptySet(),
+    val diagnosticLogging: Boolean = false,
+    val maxImageCacheMb: Int = 256,
+    val dailyPlayCounts: Map<String, Int> = emptyMap(),
     val errorMessage: String? = null
 )
 
@@ -279,7 +303,31 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 speed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f),
                 pitch = prefs.getFloat("playback_pitch", 1.0f).coerceIn(0.5f, 2.0f),
-                soundStyle = prefs.getString("sound_style", "Normal") ?: "Normal"
+                soundStyle = prefs.getString("sound_style", "Normal") ?: "Normal",
+                paletteStyle = prefs.getString("palette_style", "tonal") ?: "tonal",
+                listDensityCompact = prefs.getBoolean("list_density_compact", false),
+                cardCornerStyle = prefs.getString("card_corner_style", "medium") ?: "medium",
+                showGreetingOnHome = prefs.getBoolean("show_greeting_home", true),
+                showRecentOnHome = prefs.getBoolean("show_recent_home", true),
+                startPage = prefs.getString("start_page", "home") ?: "home",
+                squigglySeekbarEnabled = prefs.getBoolean("squiggly_seekbar", true),
+                autoplaySimilar = prefs.getBoolean("autoplay_similar", true),
+                prevRestartsAfterSec = prefs.getInt("prev_restarts_after_sec", 3),
+                seekDurationSec = prefs.getInt("seek_duration_sec", 10),
+                lyricsFontSize = prefs.getString("lyrics_font_size", "medium") ?: "medium",
+                lyricsBlurInactive = prefs.getBoolean("lyrics_blur_inactive", false),
+                lyricsOffsetMs = prefs.getInt("lyrics_offset_ms", 0),
+                autoScrollLyrics = prefs.getBoolean("auto_scroll_lyrics", true),
+                tapLyricsToSeek = prefs.getBoolean("tap_lyrics_to_seek", true),
+                saveListenHistory = prefs.getBoolean("save_listen_history", true),
+                saveSearchHistory = prefs.getBoolean("save_search_history", true),
+                hideVideoSongs = prefs.getBoolean("hide_video_songs", false),
+                hideShortSongs = prefs.getBoolean("hide_short_songs", false),
+                minSongDurationSec = prefs.getInt("min_song_duration_sec", 30),
+                blockedArtists = prefs.getStringSet("blocked_artists", emptySet()) ?: emptySet(),
+                diagnosticLogging = prefs.getBoolean("diagnostic_logging", false),
+                maxImageCacheMb = prefs.getInt("max_image_cache_mb", 256),
+                dailyPlayCounts = loadDailyPlayCounts()
             )
         )
     val ui: StateFlow<SwaraUiState> = _ui.asStateFlow()
@@ -768,7 +816,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun addSearchHistory(q: String) {
-        if (q.length < 2) return
+        if (!_ui.value.saveSearchHistory || q.length < 2) return
         val next = (
             listOf(q) + _ui.value.searchHistory.filterNot {
                 it.equals(q, ignoreCase = true)
@@ -957,7 +1005,13 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playPrevious() {
-        controller?.seekToPrevious()
+        val mc = controller ?: return
+        val restartSec = _ui.value.prevRestartsAfterSec
+        if (restartSec > 0 && mc.currentPosition > restartSec * 1000L) {
+            mc.seekTo(0L)
+        } else {
+            mc.seekToPrevious()
+        }
     }
 
     private fun syncFromPlayer(mc: MediaController) {
@@ -1008,11 +1062,15 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            val updatedRecent = (
-                listOf(current) + _ui.value.recentTracks.filterNot {
-                    it.id == current.id
-                }
-                ).take(30)
+            val updatedRecent = if (_ui.value.saveListenHistory) {
+                (
+                    listOf(current) + _ui.value.recentTracks.filterNot {
+                        it.id == current.id
+                    }
+                    ).take(30)
+            } else {
+                _ui.value.recentTracks
+            }
             _ui.update {
                 it.copy(
                     recentTracks = updatedRecent,
@@ -1020,8 +1078,10 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                     isLoadingLyrics = true
                 )
             }
-            saveTrackList("recent", updatedRecent)
-            recordPlayStats(current)
+            if (_ui.value.saveListenHistory) {
+                saveTrackList("recent", updatedRecent)
+                recordPlayStats(current)
+            }
             viewModelScope.launch {
                 val raw = yt.fetchLyrics(current.title, current.artist, (dur / 1000).toInt())
                 val res = if (raw != null && _ui.value.translateLyrics) {
@@ -1304,6 +1364,169 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         SwaraPlaybackService.directSourceStreamEnabled = enabled
         _ui.update { it.copy(directSourceStreamEnabled = enabled) }
     }
+
+    fun setPaletteStyle(style: String) {
+        prefs.edit().putString("palette_style", style).apply()
+        _ui.update { it.copy(paletteStyle = style) }
+    }
+
+    fun setListDensityCompact(compact: Boolean) {
+        prefs.edit().putBoolean("list_density_compact", compact).apply()
+        _ui.update { it.copy(listDensityCompact = compact) }
+    }
+
+    fun setCardCornerStyle(style: String) {
+        prefs.edit().putString("card_corner_style", style).apply()
+        _ui.update { it.copy(cardCornerStyle = style) }
+    }
+
+    fun setShowGreetingOnHome(show: Boolean) {
+        prefs.edit().putBoolean("show_greeting_home", show).apply()
+        _ui.update { it.copy(showGreetingOnHome = show) }
+    }
+
+    fun setShowRecentOnHome(show: Boolean) {
+        prefs.edit().putBoolean("show_recent_home", show).apply()
+        _ui.update { it.copy(showRecentOnHome = show) }
+    }
+
+    fun setStartPage(page: String) {
+        prefs.edit().putString("start_page", page).apply()
+        _ui.update { it.copy(startPage = page) }
+    }
+
+    fun setSquigglySeekbarEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("squiggly_seekbar", enabled).apply()
+        _ui.update { it.copy(squigglySeekbarEnabled = enabled) }
+    }
+
+    fun setAutoplaySimilar(enabled: Boolean) {
+        prefs.edit().putBoolean("autoplay_similar", enabled).apply()
+        _ui.update { it.copy(autoplaySimilar = enabled) }
+    }
+
+    fun setPrevRestartsAfterSec(sec: Int) {
+        prefs.edit().putInt("prev_restarts_after_sec", sec).apply()
+        _ui.update { it.copy(prevRestartsAfterSec = sec) }
+    }
+
+    fun setSeekDurationSec(sec: Int) {
+        prefs.edit().putInt("seek_duration_sec", sec).apply()
+        _ui.update { it.copy(seekDurationSec = sec) }
+    }
+
+    fun seekRelative(forward: Boolean) {
+        val mc = controller ?: return
+        val delta = _ui.value.seekDurationSec * 1000L * if (forward) 1L else -1L
+        val dur = mc.duration.coerceAtLeast(0L)
+        mc.seekTo((mc.currentPosition + delta).coerceIn(0L, if (dur > 0L) dur else Long.MAX_VALUE))
+    }
+
+    fun setLyricsFontSize(size: String) {
+        prefs.edit().putString("lyrics_font_size", size).apply()
+        _ui.update { it.copy(lyricsFontSize = size) }
+    }
+
+    fun setLyricsBlurInactive(blur: Boolean) {
+        prefs.edit().putBoolean("lyrics_blur_inactive", blur).apply()
+        _ui.update { it.copy(lyricsBlurInactive = blur) }
+    }
+
+    fun setLyricsOffsetMs(offsetMs: Int) {
+        val clamped = offsetMs.coerceIn(-2000, 2000)
+        prefs.edit().putInt("lyrics_offset_ms", clamped).apply()
+        _ui.update { it.copy(lyricsOffsetMs = clamped) }
+    }
+
+    fun setAutoScrollLyrics(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_scroll_lyrics", enabled).apply()
+        _ui.update { it.copy(autoScrollLyrics = enabled) }
+    }
+
+    fun setTapLyricsToSeek(enabled: Boolean) {
+        prefs.edit().putBoolean("tap_lyrics_to_seek", enabled).apply()
+        _ui.update { it.copy(tapLyricsToSeek = enabled) }
+    }
+
+    fun setSaveListenHistory(enabled: Boolean) {
+        prefs.edit().putBoolean("save_listen_history", enabled).apply()
+        _ui.update { it.copy(saveListenHistory = enabled) }
+    }
+
+    fun setSaveSearchHistory(enabled: Boolean) {
+        prefs.edit().putBoolean("save_search_history", enabled).apply()
+        _ui.update { it.copy(saveSearchHistory = enabled) }
+    }
+
+    fun setHideVideoSongs(hide: Boolean) {
+        prefs.edit().putBoolean("hide_video_songs", hide).apply()
+        _ui.update { it.copy(hideVideoSongs = hide) }
+    }
+
+    fun setHideShortSongs(hide: Boolean) {
+        prefs.edit().putBoolean("hide_short_songs", hide).apply()
+        _ui.update { it.copy(hideShortSongs = hide) }
+    }
+
+    fun setMinSongDurationSec(sec: Int) {
+        prefs.edit().putInt("min_song_duration_sec", sec).apply()
+        _ui.update { it.copy(minSongDurationSec = sec) }
+    }
+
+    fun blockArtist(artist: String) {
+        val clean = artist.trim()
+        if (clean.isBlank()) return
+        val next = _ui.value.blockedArtists + clean
+        prefs.edit().putStringSet("blocked_artists", next).apply()
+        _ui.update { it.copy(blockedArtists = next) }
+    }
+
+    fun unblockArtist(artist: String) {
+        val next = _ui.value.blockedArtists - artist
+        prefs.edit().putStringSet("blocked_artists", next).apply()
+        _ui.update { it.copy(blockedArtists = next) }
+    }
+
+    fun unblockTrack(trackId: String) {
+        val next = _ui.value.excludedTrackIds - trackId
+        prefs.edit().putStringSet("excluded_track_ids", next).apply()
+        _ui.update { it.copy(excludedTrackIds = next) }
+    }
+
+    fun setDiagnosticLogging(enabled: Boolean) {
+        prefs.edit().putBoolean("diagnostic_logging", enabled).apply()
+        _ui.update { it.copy(diagnosticLogging = enabled) }
+        appendDiagnosticLog(
+            if (enabled) "Diagnostic logging enabled" else "Diagnostic logging disabled"
+        )
+    }
+
+    fun setMaxImageCacheMb(mb: Int) {
+        val clamped = mb.coerceIn(64, 1024)
+        prefs.edit().putInt("max_image_cache_mb", clamped).apply()
+        _ui.update { it.copy(maxImageCacheMb = clamped) }
+    }
+
+    fun appendDiagnosticLog(msg: String) {
+        if (!_ui.value.diagnosticLogging) return
+        val stamp = java.time.LocalTime.now().toString().take(8)
+        val prev = prefs.getString("diagnostic_logs", "") ?: ""
+        val lines = (prev.lines().filter { it.isNotBlank() } + "[$stamp] $msg").takeLast(120)
+        prefs.edit().putString("diagnostic_logs", lines.joinToString("\n")).apply()
+    }
+
+    fun getDiagnosticLogs(): String = prefs.getString("diagnostic_logs", "") ?: ""
+
+    fun clearDiagnosticLogs() {
+        prefs.edit().remove("diagnostic_logs").apply()
+    }
+
+    private fun loadDailyPlayCounts(): Map<String, Int> = runCatching {
+        val obj = org.json.JSONObject(prefs.getString("daily_play_counts", "{}") ?: "{}")
+        buildMap {
+            obj.keys().forEach { k -> put(k, obj.optInt(k, 0)) }
+        }
+    }.getOrDefault(emptyMap())
 
     override fun onCleared() {
         controller?.release()

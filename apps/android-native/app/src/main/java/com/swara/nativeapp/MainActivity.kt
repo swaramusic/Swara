@@ -68,6 +68,7 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 import com.swara.nativeapp.model.*
 import com.swara.nativeapp.playback.SwaraPlaybackService
@@ -201,7 +202,13 @@ internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
     val baseDynamicScheme = rememberDynamicColorScheme(
         seedColor = primaryColor,
         isDark = !isLight,
-        isAmoled = state.themeMode == "amoled"
+        isAmoled = state.themeMode == "amoled",
+        style = when (state.paletteStyle) {
+            "vibrant" -> PaletteStyle.Vibrant
+            "expressive" -> PaletteStyle.Expressive
+            "mono" -> PaletteStyle.Monochrome
+            else -> PaletteStyle.TonalSpot
+        }
     )
     val scheme = baseDynamicScheme.copy(
         primary = primaryColor,
@@ -566,7 +573,15 @@ internal enum class PlayerTab(val label: String) {
 @Composable
 fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
     val state by vm.ui.collectAsState()
-    var activeTab by remember { mutableStateOf(NavTab.HOME) }
+    var activeTab by remember {
+        mutableStateOf(
+            when (state.startPage) {
+                "library" -> NavTab.LIBRARY
+                "stats" -> NavTab.STATS
+                else -> NavTab.HOME
+            }
+        )
+    }
     val activityIntent = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.intent
     LaunchedEffect(widgetRouteOverride, deepLinkOverride, activityIntent) {
         val route = widgetRouteOverride ?: activityIntent?.getStringExtra("swara_widget_route")
@@ -1019,6 +1034,10 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 downloadingIds = state.downloadingIds,
                                 primaryColor = primaryColor,
                                 glowColor = glowColor,
+                                showGreetingOnHome = state.showGreetingOnHome,
+                                showRecentOnHome = state.showRecentOnHome,
+                                cardCornerStyle = state.cardCornerStyle,
+                                listDensityCompact = state.listDensityCompact,
                                 onSelectMood = { vm.selectMood(it) },
                                 onPlay = onTrackAction,
                                 onToggleLike = onToggleLikeCb,
@@ -1104,6 +1123,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 topSongs = state.topSongs,
                                 topArtists = state.topArtists,
                                 artistImages = state.artistImages,
+                                dailyPlayCounts = state.dailyPlayCounts,
                                 primaryColor = primaryColor,
                                 onOpenRecap = { showRecapSheet = true },
                                 onOpenFriendsStats = { showFriendsStats = true },
@@ -1187,7 +1207,53 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 onOpenEq = { showEqSheet = true },
                                 onOpenSoundStyle = { showSoundStyleSheet = true },
                                 onOpenStorage = { showStorageSheet = true },
-                                onOpenAbout = { showAboutSheet = true }
+                                onOpenAbout = { showAboutSheet = true },
+                                paletteStyle = state.paletteStyle,
+                                listDensityCompact = state.listDensityCompact,
+                                cardCornerStyle = state.cardCornerStyle,
+                                showGreetingOnHome = state.showGreetingOnHome,
+                                showRecentOnHome = state.showRecentOnHome,
+                                startPage = state.startPage,
+                                squigglySeekbarEnabled = state.squigglySeekbarEnabled,
+                                autoplaySimilar = state.autoplaySimilar,
+                                prevRestartsAfterSec = state.prevRestartsAfterSec,
+                                seekDurationSec = state.seekDurationSec,
+                                lyricsFontSize = state.lyricsFontSize,
+                                lyricsBlurInactive = state.lyricsBlurInactive,
+                                lyricsOffsetMs = state.lyricsOffsetMs,
+                                autoScrollLyrics = state.autoScrollLyrics,
+                                tapLyricsToSeek = state.tapLyricsToSeek,
+                                saveListenHistory = state.saveListenHistory,
+                                saveSearchHistory = state.saveSearchHistory,
+                                hideVideoSongs = state.hideVideoSongs,
+                                hideShortSongs = state.hideShortSongs,
+                                blockedArtists = state.blockedArtists,
+                                excludedTrackIds = state.excludedTrackIds,
+                                diagnosticLogging = state.diagnosticLogging,
+                                diagnosticLogs = vm.getDiagnosticLogs(),
+                                onSelectPaletteStyle = { vm.setPaletteStyle(it) },
+                                onToggleListDensityCompact = { vm.setListDensityCompact(it) },
+                                onSelectCardCornerStyle = { vm.setCardCornerStyle(it) },
+                                onToggleShowGreetingOnHome = { vm.setShowGreetingOnHome(it) },
+                                onToggleShowRecentOnHome = { vm.setShowRecentOnHome(it) },
+                                onSelectStartPage = { vm.setStartPage(it) },
+                                onToggleSquigglySeekbar = { vm.setSquigglySeekbarEnabled(it) },
+                                onToggleAutoplaySimilar = { vm.setAutoplaySimilar(it) },
+                                onSelectPrevRestartsAfterSec = { vm.setPrevRestartsAfterSec(it) },
+                                onSelectSeekDurationSec = { vm.setSeekDurationSec(it) },
+                                onSelectLyricsFontSize = { vm.setLyricsFontSize(it) },
+                                onToggleLyricsBlurInactive = { vm.setLyricsBlurInactive(it) },
+                                onSelectLyricsOffsetMs = { vm.setLyricsOffsetMs(it) },
+                                onToggleAutoScrollLyrics = { vm.setAutoScrollLyrics(it) },
+                                onToggleTapLyricsToSeek = { vm.setTapLyricsToSeek(it) },
+                                onToggleSaveListenHistory = { vm.setSaveListenHistory(it) },
+                                onToggleSaveSearchHistory = { vm.setSaveSearchHistory(it) },
+                                onToggleHideVideoSongs = { vm.setHideVideoSongs(it) },
+                                onToggleHideShortSongs = { vm.setHideShortSongs(it) },
+                                onUnblockArtist = { vm.unblockArtist(it) },
+                                onUnblockTrack = { vm.unblockTrack(it) },
+                                onToggleDiagnosticLogging = { vm.setDiagnosticLogging(it) },
+                                onClearDiagnosticLogs = { vm.clearDiagnosticLogs() }
                             )
                         }
                     }
@@ -2337,7 +2403,8 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 newName,
                                 uri
                             )
-                        }
+                        },
+                        onResetCover = { vm.resetPlaylistCover(fresh.id) }
                     )
                 }
             }
@@ -2392,7 +2459,13 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                         onToggleVideoMode = { vm.setVideoMode(it) },
                         onSelectVideoHeight = { vm.setVideoMaxHeight(it) },
                         onMoveQueueItem = { from, to -> vm.moveQueueItem(from, to) },
-                        audioTelemetry = state.audioTelemetry
+                        audioTelemetry = state.audioTelemetry,
+                        squigglySeekbarEnabled = state.squigglySeekbarEnabled,
+                        lyricsFontSize = state.lyricsFontSize,
+                        lyricsBlurInactive = state.lyricsBlurInactive,
+                        lyricsOffsetMs = state.lyricsOffsetMs,
+                        autoScrollLyrics = state.autoScrollLyrics,
+                        tapLyricsToSeek = state.tapLyricsToSeek
                     )
                 }
             }

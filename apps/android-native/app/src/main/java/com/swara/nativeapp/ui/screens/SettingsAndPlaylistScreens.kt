@@ -125,7 +125,53 @@ internal fun SettingsScreen(
     onOpenEq: () -> Unit,
     onOpenSoundStyle: () -> Unit,
     onOpenStorage: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    paletteStyle: String = "tonal",
+    listDensityCompact: Boolean = false,
+    cardCornerStyle: String = "medium",
+    showGreetingOnHome: Boolean = true,
+    showRecentOnHome: Boolean = true,
+    startPage: String = "home",
+    squigglySeekbarEnabled: Boolean = true,
+    autoplaySimilar: Boolean = true,
+    prevRestartsAfterSec: Int = 3,
+    seekDurationSec: Int = 10,
+    lyricsFontSize: String = "medium",
+    lyricsBlurInactive: Boolean = false,
+    lyricsOffsetMs: Int = 0,
+    autoScrollLyrics: Boolean = true,
+    tapLyricsToSeek: Boolean = true,
+    saveListenHistory: Boolean = true,
+    saveSearchHistory: Boolean = true,
+    hideVideoSongs: Boolean = false,
+    hideShortSongs: Boolean = false,
+    blockedArtists: Set<String> = emptySet(),
+    excludedTrackIds: Set<String> = emptySet(),
+    diagnosticLogging: Boolean = false,
+    diagnosticLogs: String = "",
+    onSelectPaletteStyle: (String) -> Unit = {},
+    onToggleListDensityCompact: (Boolean) -> Unit = {},
+    onSelectCardCornerStyle: (String) -> Unit = {},
+    onToggleShowGreetingOnHome: (Boolean) -> Unit = {},
+    onToggleShowRecentOnHome: (Boolean) -> Unit = {},
+    onSelectStartPage: (String) -> Unit = {},
+    onToggleSquigglySeekbar: (Boolean) -> Unit = {},
+    onToggleAutoplaySimilar: (Boolean) -> Unit = {},
+    onSelectPrevRestartsAfterSec: (Int) -> Unit = {},
+    onSelectSeekDurationSec: (Int) -> Unit = {},
+    onSelectLyricsFontSize: (String) -> Unit = {},
+    onToggleLyricsBlurInactive: (Boolean) -> Unit = {},
+    onSelectLyricsOffsetMs: (Int) -> Unit = {},
+    onToggleAutoScrollLyrics: (Boolean) -> Unit = {},
+    onToggleTapLyricsToSeek: (Boolean) -> Unit = {},
+    onToggleSaveListenHistory: (Boolean) -> Unit = {},
+    onToggleSaveSearchHistory: (Boolean) -> Unit = {},
+    onToggleHideVideoSongs: (Boolean) -> Unit = {},
+    onToggleHideShortSongs: (Boolean) -> Unit = {},
+    onUnblockArtist: (String) -> Unit = {},
+    onUnblockTrack: (String) -> Unit = {},
+    onToggleDiagnosticLogging: (Boolean) -> Unit = {},
+    onClearDiagnosticLogs: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -143,6 +189,8 @@ internal fun SettingsScreen(
     var langExpanded by remember { mutableStateOf(false) }
     var countryExpanded by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
+    var showBlocklistDialog by remember { mutableStateOf(false) }
+    var showLogsDialog by remember { mutableStateOf(false) }
     var expandedGroup by remember { mutableStateOf("") }
 
     val currentLangLabel = SUPPORTED_LANGUAGES.find { it.first == language }?.second ?: language
@@ -344,6 +392,61 @@ internal fun SettingsScreen(
                                 )
                             )
                         }
+                        ParityChipRow(
+                            title = "Palette Style",
+                            options = listOf(
+                                "tonal" to "Tonal",
+                                "vibrant" to "Vibrant",
+                                "expressive" to "Expressive",
+                                "mono" to "Mono"
+                            ),
+                            selected = paletteStyle,
+                            primaryColor = primaryColor,
+                            onSelect = onSelectPaletteStyle
+                        )
+                        ParityChipRow(
+                            title = "Card Corners",
+                            options = listOf(
+                                "sharp" to "Sharp",
+                                "medium" to "Medium",
+                                "round" to "Round"
+                            ),
+                            selected = cardCornerStyle,
+                            primaryColor = primaryColor,
+                            onSelect = onSelectCardCornerStyle
+                        )
+                        ParityChipRow(
+                            title = "Start Page",
+                            options = listOf(
+                                "home" to "Home",
+                                "library" to "Library",
+                                "stats" to "Stats"
+                            ),
+                            selected = startPage,
+                            primaryColor = primaryColor,
+                            onSelect = onSelectStartPage
+                        )
+                        ParitySwitchRow(
+                            "Compact List Density",
+                            "Tighter spacing on track lists",
+                            listDensityCompact,
+                            primaryColor,
+                            onToggleListDensityCompact
+                        )
+                        ParitySwitchRow(
+                            "Show Greeting on Home",
+                            "Display time-of-day greeting",
+                            showGreetingOnHome,
+                            primaryColor,
+                            onToggleShowGreetingOnHome
+                        )
+                        ParitySwitchRow(
+                            "Show Recent Quick Picks",
+                            "Display recent 2x2 grid on Home",
+                            showRecentOnHome,
+                            primaryColor,
+                            onToggleShowRecentOnHome
+                        )
                     }
                 }
             }
@@ -500,6 +603,83 @@ internal fun SettingsScreen(
                                 )
                             )
                         }
+                        ParityChipRow(
+                            title = "Lyrics Font Size",
+                            options = listOf(
+                                "small" to "Small",
+                                "medium" to "Medium",
+                                "large" to "Large"
+                            ),
+                            selected = lyricsFontSize,
+                            primaryColor = primaryColor,
+                            onSelect = onSelectLyricsFontSize
+                        )
+                        ParitySwitchRow(
+                            "Dim Inactive Lyrics",
+                            "Lower opacity for non-active lines",
+                            lyricsBlurInactive,
+                            primaryColor,
+                            onToggleLyricsBlurInactive
+                        )
+                        ParitySwitchRow(
+                            "Auto-Scroll Lyrics",
+                            "Follow synced lyric lines",
+                            autoScrollLyrics,
+                            primaryColor,
+                            onToggleAutoScrollLyrics
+                        )
+                        ParitySwitchRow(
+                            "Tap Lyrics to Seek",
+                            "Jump to timestamp when tapping a line",
+                            tapLyricsToSeek,
+                            primaryColor,
+                            onToggleTapLyricsToSeek
+                        )
+                        ParityChipRow(
+                            title = "Lyrics Offset",
+                            options = listOf("-500" to "-0.5s", "0" to "0ms", "500" to "+0.5s"),
+                            selected = lyricsOffsetMs.toString(),
+                            primaryColor = primaryColor,
+                            onSelect = { onSelectLyricsOffsetMs(it.toIntOrNull() ?: 0) }
+                        )
+                        ParitySwitchRow(
+                            "Squiggly Seekbar",
+                            "Animated wave progress bar in player",
+                            squigglySeekbarEnabled,
+                            primaryColor,
+                            onToggleSquigglySeekbar
+                        )
+                        ParitySwitchRow(
+                            "Autoplay Similar",
+                            "Queue related tracks when queue ends",
+                            autoplaySimilar,
+                            primaryColor,
+                            onToggleAutoplaySimilar
+                        )
+                        ParityChipRow(
+                            title = "Previous Restarts Track",
+                            options = listOf(
+                                "0" to "Never",
+                                "3" to "3s",
+                                "5" to "5s",
+                                "10" to "10s"
+                            ),
+                            selected = prevRestartsAfterSec.toString(),
+                            primaryColor = primaryColor,
+                            onSelect = { onSelectPrevRestartsAfterSec(it.toIntOrNull() ?: 3) }
+                        )
+                        ParityChipRow(
+                            title = "Seek Step",
+                            options = listOf(
+                                "5" to "5s",
+                                "10" to "10s",
+                                "15" to "15s",
+                                "30" to "30s"
+                            ),
+                            selected = seekDurationSec.toString(),
+                            primaryColor = primaryColor,
+                            onSelect = { onSelectSeekDurationSec(it.toIntOrNull() ?: 10) }
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1429,6 +1609,159 @@ internal fun SettingsScreen(
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
+                HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+                ParitySwitchRow(
+                    "Save Listen History",
+                    "Record recently played & stats",
+                    saveListenHistory,
+                    primaryColor,
+                    onToggleSaveListenHistory
+                )
+                ParitySwitchRow(
+                    "Save Search History",
+                    "Remember recent search queries",
+                    saveSearchHistory,
+                    primaryColor,
+                    onToggleSaveSearchHistory
+                )
+                ParitySwitchRow(
+                    "Hide Video Songs",
+                    "Filter music videos from lists",
+                    hideVideoSongs,
+                    primaryColor,
+                    onToggleHideVideoSongs
+                )
+                ParitySwitchRow(
+                    "Hide Short Songs",
+                    "Skip clips shorter than 30s",
+                    hideShortSongs,
+                    primaryColor,
+                    onToggleHideShortSongs
+                )
+                ParitySwitchRow(
+                    "Diagnostic Logging",
+                    "Record local playback/API events",
+                    diagnosticLogging,
+                    primaryColor,
+                    onToggleDiagnosticLogging
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showBlocklistDialog = true },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            "Blocklist (${blockedArtists.size + excludedTrackIds.size})",
+                            fontSize = 12.sp,
+                            color = TextInk
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showLogsDialog = true },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("View Logs", fontSize = 12.sp, color = TextInk)
+                    }
+                }
+            }
+            if (showBlocklistDialog) {
+                AlertDialog(
+                    onDismissRequest = { showBlocklistDialog = false },
+                    containerColor = CardDark,
+                    title = {
+                        Text(
+                            "Blocked Songs & Artists",
+                            color = TextInk,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (blockedArtists.isEmpty() && excludedTrackIds.isEmpty()) {
+                                Text(
+                                    "No blocked artists or songs.",
+                                    fontSize = 13.sp,
+                                    color = TextInk.copy(alpha = 0.7f)
+                                )
+                            }
+                            blockedArtists.forEach { art ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        "Artist: $art",
+                                        color = TextInk,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = { onUnblockArtist(art) }
+                                    ) { Text("Unblock", color = primaryColor) }
+                                }
+                            }
+                            excludedTrackIds.forEach { tid ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        "Track: $tid",
+                                        color = TextInk,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = { onUnblockTrack(tid) }
+                                    ) { Text("Unblock", color = primaryColor) }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { showBlocklistDialog = false }
+                        ) { Text("Close", color = TextInk) }
+                    }
+                )
+            }
+            if (showLogsDialog) {
+                AlertDialog(
+                    onDismissRequest = { showLogsDialog = false },
+                    containerColor = CardDark,
+                    title = {
+                        Text(
+                            "Diagnostic Logs",
+                            color = TextInk,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Text(
+                            diagnosticLogs.ifBlank { "No diagnostic logs recorded." },
+                            fontSize = 11.sp,
+                            color = TextInk.copy(alpha = 0.8f),
+                            modifier = Modifier.heightIn(
+                                max = 260.dp
+                            ).verticalScroll(rememberScrollState())
+                        )
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = onClearDiagnosticLogs
+                        ) { Text("Clear", color = Color(0xFFFF8A80)) }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { showLogsDialog = false }
+                        ) { Text("Close", color = TextInk) }
+                    }
+                )
             }
             HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
             val settingsCtx = androidx.compose.ui.platform.LocalContext.current
@@ -1625,7 +1958,8 @@ internal fun UserPlaylistOverlay(
     onSaveToPlaylist: (Track) -> Unit,
     onRemoveTrack: (Track) -> Unit,
     onEditPlaylist: (String, Uri?) -> Unit,
-    onExportM3u: (UserPlaylist, Uri, (String) -> Unit) -> Unit = { _, _, _ -> }
+    onExportM3u: (UserPlaylist, Uri, (String) -> Unit) -> Unit = { _, _, _ -> },
+    onResetCover: () -> Unit = {}
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -2184,18 +2518,34 @@ internal fun UserPlaylistOverlay(
                             }
                         }
                     }
-                    OutlinedButton(
-                        onClick = { coverPicker.launch("image/*") },
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextInk)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            Icons.Default.PhotoLibrary,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pilih Foto Cover", color = TextInk, fontSize = 12.sp)
+                        OutlinedButton(
+                            onClick = { coverPicker.launch("image/*") },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextInk),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pilih Foto", color = TextInk, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                pickedCoverUri = null
+                                onResetCover()
+                            },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextInk)
+                        ) {
+                            Text("Reset Cover", color = TextInk, fontSize = 12.sp)
+                        }
                     }
                     OutlinedTextField(
                         value = editName,
@@ -3776,6 +4126,70 @@ internal fun DiscordSettingsOverlay(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParitySwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    primaryColor: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextInk)
+            Text(subtitle, fontSize = 12.sp, color = TextInk.copy(alpha = 0.6f))
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = primaryColor
+            )
+        )
+    }
+}
+
+@Composable
+private fun ParityChipRow(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    primaryColor: Color,
+    onSelect: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextInk)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { (id, label) ->
+                val isSelected = id == selected
+                Surface(
+                    color = if (isSelected) primaryColor else TextInk.copy(alpha = 0.08f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelect(id) }
+                ) {
+                    Text(
+                        label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSelected) Color.White else TextInk,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
             }
         }
