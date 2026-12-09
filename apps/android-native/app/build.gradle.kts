@@ -85,6 +85,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
+    // Dynamic Theme, Glassmorphism, Lottie & Audio Metadata
+    implementation("com.materialkolor:material-kolor:2.0.2")
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
+    implementation("io.github.alexzhirkevich:compottie:2.0.0-rc02")
+    implementation("net.jthink:jaudiotagger:3.0.1")
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
