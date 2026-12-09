@@ -141,15 +141,11 @@ internal fun SwaraViewModel.resolveMissingArtistImages(names: List<String>) {
         val updated = st.artistImages.toMutableMap()
         var changed = false
         for (name in names) {
-            if (!updated[name].isNullOrBlank()) continue
-            val localHit =
-                (st.recentTracks + st.likedTracks + st.homeTracks)
-                    .firstOrNull { it.artist.contains(name, ignoreCase = true) && it.artworkUrl.isNotBlank() }
-                    ?.artworkUrl
-            val img =
-                localHit ?: runCatching {
-                    yt.searchTracks(name, hl = st.language, gl = st.country).firstOrNull()?.artworkUrl
-                }.getOrNull()
+            val existing = updated[name]
+            if (!existing.isNullOrBlank() && !existing.contains("i.ytimg.com/vi/")) continue
+            val img = runCatching {
+                yt.fetchArtistPhotoUrl(name, hl = st.language, gl = st.country)
+            }.getOrNull()
             if (!img.isNullOrBlank()) {
                 updated[name] = img
                 changed = true

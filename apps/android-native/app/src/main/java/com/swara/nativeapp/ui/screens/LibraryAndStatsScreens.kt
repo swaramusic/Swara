@@ -221,7 +221,7 @@ internal fun LibraryScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = 8.dp,
-                        bottom = 164.dp
+                        bottom = 196.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -423,7 +423,7 @@ internal fun LibraryScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 16.dp,
-                            bottom = 164.dp
+                            bottom = 196.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -544,7 +544,7 @@ internal fun LibraryScreen(
                         modifier = Modifier.padding(16.dp)
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 164.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 196.dp)) {
                         itemsIndexed(activeTracks) { idx, t ->
                             TrackRow(
                                 track = t,
@@ -577,7 +577,7 @@ internal fun LibraryScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = 16.dp,
-                        bottom = 164.dp
+                        bottom = 196.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -928,7 +928,7 @@ internal fun StatsScreen(
         )
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 164.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 196.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Recap Row (clean Material 3 flat row)
@@ -1805,9 +1805,7 @@ internal fun RecapFullScreenOverlay(
                     2 -> {
                         val topArt = topArtists.firstOrNull()
                         val artImg = topArt?.first?.let { name ->
-                            artistImages[name] ?: recentTracks.firstOrNull {
-                                it.artist.contains(name, ignoreCase = true) && it.artworkUrl.isNotBlank()
-                            }?.artworkUrl
+                            artistImages[name]?.takeUnless { it.contains("i.ytimg.com/vi/") }
                         }
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -1911,9 +1909,11 @@ internal fun RecapFullScreenOverlay(
                         )
                         Spacer(Modifier.height(18.dp))
                         topArtists.take(5).forEachIndexed { idx, (name, count) ->
-                            val imgUrl = artistImages[name] ?: recentTracks.firstOrNull {
-                                it.artist.contains(name, ignoreCase = true) && it.artworkUrl.isNotBlank()
-                            }?.artworkUrl
+                            val imgUrl = artistImages[name]?.takeUnless {
+                                it.contains(
+                                    "i.ytimg.com/vi/"
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,

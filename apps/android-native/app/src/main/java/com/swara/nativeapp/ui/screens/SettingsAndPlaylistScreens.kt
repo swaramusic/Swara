@@ -1445,7 +1445,7 @@ internal fun SettingsScreen(
                 primaryColor = primaryColor,
                 onClick = onOpenAbout
             )
-            Spacer(Modifier.height(140.dp))
+            Spacer(Modifier.height(196.dp))
         }
     }
 
@@ -1689,7 +1689,7 @@ internal fun UserPlaylistOverlay(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = if (currentTrack != null) 108.dp else 40.dp)
+                contentPadding = PaddingValues(bottom = if (currentTrack != null) 184.dp else 80.dp)
             ) {
                 item(key = "pl_top_bar") {
                     Row(
