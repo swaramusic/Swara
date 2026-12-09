@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -903,6 +904,11 @@ internal fun FullscreenPlayerOverlay(
                 }
 
                 Column {
+                    SwaraVisualizerCanvas(
+                        isPlaying = isPlaying,
+                        primaryColor = primaryColor,
+                        modifier = Modifier.fillMaxWidth().height(22.dp)
+                    )
                     if (squigglySeekbarEnabled) {
                         SquigglySeekbar(
                             positionMs = positionMs,
@@ -1672,6 +1678,45 @@ internal fun ListenTogetherSheetContent(
                 fontWeight = FontWeight.SemiBold
             )
         }
+        var showMobileQr by remember { mutableStateOf(false) }
+        OutlinedButton(
+            onClick = { showMobileQr = !showMobileQr },
+            shape = RoundedCornerShape(50),
+            border = androidx.compose.foundation.BorderStroke(1.dp, TextInk.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                if (showMobileQr) "Sembunyikan QR Mobile" else "Tampilkan QR Sync Mobile",
+                color = TextInk,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (showMobileQr) {
+            val qrPayload = remember(roomCode) { "swara://sync?room=${roomCode ?: "mobile"}" }
+            val qrBmp = remember(qrPayload) {
+                runCatching {
+                    com.journeyapps.barcodescanner.BarcodeEncoder().encodeBitmap(
+                        qrPayload,
+                        com.google.zxing.BarcodeFormat.QR_CODE,
+                        320,
+                        320
+                    ).asImageBitmap()
+                }.getOrNull()
+            }
+            if (qrBmp != null) {
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    androidx.compose.foundation.Image(
+                        bitmap = qrBmp,
+                        contentDescription = "Mobile Sync QR",
+                        modifier = Modifier.size(160.dp).padding(8.dp)
+                    )
+                }
+            }
+        }
         syncStatus?.let { msg ->
             Text(msg, fontSize = 11.sp, color = primaryColor)
         }
@@ -1785,7 +1830,8 @@ internal fun SongOptionsSheetContent(
     onListenTogether: () -> Unit,
     onToggleAmbient: () -> Unit,
     onOpenEq: () -> Unit,
-    onOpenSoundStyle: () -> Unit
+    onOpenSoundStyle: () -> Unit,
+    onBlockArtist: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
@@ -1906,6 +1952,49 @@ internal fun SongOptionsSheetContent(
                 onToggleAmbient
             )
             OptionRow(Icons.Default.GraphicEq, S.eqMenu, S.eqMenuSub, onOpenEq)
+            OptionRow(
+                Icons.Default.Block,
+                "Block Artist",
+                "Hide all tracks by ${track.artist}",
+                onBlockArtist
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SwaraVisualizerCanvas(
+    isPlaying: Boolean,
+    primaryColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "swaraViz")
+    val phase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+        label = "vizPhase"
+    )
+    val energy by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.18f,
+        animationSpec = tween(260),
+        label = "vizEnergy"
+    )
+    Canvas(modifier = modifier) {
+        val barCount = 24
+        val gap = 4.dp.toPx()
+        val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+        for (i in 0 until barCount) {
+            val wave = kotlin.math.sin(phase + i * 0.48f) * 0.5f + 0.5f
+            val h = (size.height * (0.22f + 0.78f * wave * energy)).coerceIn(3f, size.height)
+            val x = i * (barW + gap)
+            val y = (size.height - h) / 2f
+            drawRoundRect(
+                color = primaryColor.copy(alpha = 0.35f + 0.55f * wave * energy),
+                topLeft = Offset(x, y),
+                size = androidx.compose.ui.geometry.Size(barW, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
+            )
         }
     }
 }
