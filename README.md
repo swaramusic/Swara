@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="docs/logo.png" width="88" height="88" alt="Swara Logo" />
+<img src="https://swaramusic.github.io/logo.png" width="88" height="88" alt="Swara Logo" />
 
 # Swara
 
-**Fast, Fluid, Open-Source Android Music Player — Pure Kotlin, Jetpack Compose & Media3**
+**Open-Source Android Music Player — Kotlin, Jetpack Compose & Media3**
 
 [![Download APK](https://img.shields.io/badge/Download-Latest%20APK-2563EB?style=for-the-badge&logo=android&logoColor=white)](https://github.com/swaramusic/Swara/releases/latest)
-[![Website](https://img.shields.io/badge/Website-Swara%20Pages-1C9B90?style=for-the-badge)](https://swaramusic.github.io/Swara/)
+[![Website](https://img.shields.io/badge/Website-swaramusic.github.io-1C9B90?style=for-the-badge)](https://swaramusic.github.io/)
 
 [![Android CI](https://github.com/swaramusic/Swara/actions/workflows/android-build.yml/badge.svg)](https://github.com/swaramusic/Swara/actions/workflows/android-build.yml)
 [![License](https://img.shields.io/badge/License-GPL--3.0-1C9B90.svg)](#license)
