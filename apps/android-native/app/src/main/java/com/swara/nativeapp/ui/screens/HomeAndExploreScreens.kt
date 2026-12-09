@@ -85,7 +85,7 @@ internal fun HomeScreen(
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 140.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 196.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // SoundCloud-inspired "Your likes" + 2x2 quick-pick grid
@@ -544,7 +544,7 @@ internal fun OverlayTrackCard(track: Track, onClick: () -> Unit) {
             Text(
                 track.artist,
                 fontSize = 11.sp,
-                color = TextInk.copy(alpha = 0.78f),
+                color = Color.White.copy(alpha = 0.82f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -706,7 +706,7 @@ internal fun ExploreScreen(
                 (topArtists.map { it.first } + followedArtists).distinct().take(12)
             }
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 140.dp),
+                contentPadding = PaddingValues(bottom = 196.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (searchHistory.isNotEmpty()) {
@@ -863,9 +863,11 @@ internal fun ExploreScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             items(favArtists) { artistName ->
-                                val img = artistImages[artistName] ?: recentTracks.firstOrNull {
-                                    it.artist.contains(artistName, ignoreCase = true) && it.artworkUrl.isNotBlank()
-                                }?.artworkUrl
+                                val img = artistImages[artistName]?.takeUnless {
+                                    it.contains(
+                                        "i.ytimg.com/vi/"
+                                    )
+                                }
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.width(
@@ -969,7 +971,7 @@ internal fun ExploreScreen(
                     color = primaryColor
                 )
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 196.dp)) {
                 itemsIndexed(results) { _, t ->
                     TrackRow(
                         track = t,

@@ -5,7 +5,17 @@
         <error line="89" column="14" source="standard:property-naming" />
         <error line="90" column="14" source="standard:property-naming" />
         <error line="91" column="14" source="standard:property-naming" />
-        <error line="535" column="14" source="standard:function-naming" />
+    </file>
+    <file name="src/main/java/com/swara/nativeapp/data/YouTubeMusicClient.kt">
+        <error line="725" column="37" source="standard:function-signature" />
+        <error line="725" column="57" source="standard:function-signature" />
+        <error line="725" column="76" source="standard:function-signature" />
+        <error line="725" column="93" source="standard:function-signature" />
+        <error line="725" column="105" source="standard:function-signature" />
+        <error line="747" column="70" source="standard:argument-list-wrapping" />
+        <error line="747" column="86" source="standard:argument-list-wrapping" />
+        <error line="747" column="99" source="standard:argument-list-wrapping" />
+        <error line="747" column="104" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/java/com/swara/nativeapp/ui/SwaraViewModel.kt">
         <error line="165" column="18" source="standard:property-naming" />
