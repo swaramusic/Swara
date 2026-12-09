@@ -233,6 +233,12 @@ class SwaraPlaybackService : MediaLibraryService() {
         var audioOffloadEnabled: Boolean = false
 
         @Volatile
+        var jiosaavnEnabled: Boolean = true
+
+        @Volatile
+        var directSourceStreamEnabled: Boolean = false
+
+        @Volatile
         var latestTelemetry: AudioTelemetry = AudioTelemetry()
 
         private val trackMetaMap = ConcurrentHashMap<String, Pair<String, String>>()
@@ -654,7 +660,8 @@ class SwaraPlaybackService : MediaLibraryService() {
             }
             val songCacheDir = java.io.File(cacheDir, "song_cache")
             val cachedFile = java.io.File(songCacheDir, "$videoId.m4a")
-            if (songCacheEnabled &&
+            if (!directSourceStreamEnabled &&
+                songCacheEnabled &&
                 cachedFile.canonicalPath.startsWith(songCacheDir.canonicalPath + java.io.File.separator) &&
                 cachedFile.exists() && cachedFile.length() > 1024L
             ) {
@@ -665,21 +672,36 @@ class SwaraPlaybackService : MediaLibraryService() {
             val url = cachedUrl ?: run {
                 val modUrl = losslessModuleUrl
                 val meta = trackMetaMap[videoId]
-                val hiRes = if (modUrl.isNotBlank() && meta != null) {
-                    SwaraHiResAudio.resolveLosslessStreamUrl(modUrl, meta.first, meta.second)
+                val hiRes = if (modUrl.isNotBlank() && meta != null && effectiveQuality == "lossless") {
+                    com.swara.nativeapp.data.SwaraHiResAudio.resolveLosslessStreamUrl(modUrl, meta.first, meta.second)
                 } else {
                     null
                 }
                 if (!hiRes.isNullOrBlank()) {
-                    activeSourceMap[videoId] = "Lossless Module"
+                    activeSourceMap[videoId] = "Lossless Addon"
                     hiRes
                 } else {
-                    activeSourceMap[videoId] = "YouTube Music"
-                    runBlocking { yt.resolveAudioUrl(videoId, quality = effectiveQuality) }
-                        .getOrElse { throw IOException(it.message ?: "Audio tidak tersedia", it) }
+                    val jioMatch = if (jiosaavnEnabled && meta != null && effectiveQuality != "low") {
+                        com.swara.nativeapp.data.SwaraJioSaavnSource.resolveStreamUrl(
+                            meta.first,
+                            meta.second,
+                            effectiveQuality
+                        )
+                    } else {
+                        null
+                    }
+                    if (jioMatch != null) {
+                        activeSourceMap[videoId] = "JioSaavn ${jioMatch.bitrateKbps}k"
+                        jioMatch.streamUrl
+                    } else {
+                        activeSourceMap[videoId] = "YouTube Music"
+                        val ytQuality = if (effectiveQuality == "lossless") "high" else effectiveQuality
+                        runBlocking { yt.resolveAudioUrl(videoId, quality = ytQuality) }
+                            .getOrElse { throw IOException(it.message ?: "Audio tidak tersedia", it) }
+                    }
                 }
             }.also { streamCache[videoId] = it }
-            if (songCacheEnabled && !cachedFile.exists()) {
+            if (!directSourceStreamEnabled && songCacheEnabled && !cachedFile.exists()) {
                 cacheExecutor.execute {
                     runCatching {
                         songCacheDir.mkdirs()

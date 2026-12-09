@@ -274,7 +274,12 @@ fun SwaraViewModel.syncLibraryWithDesktop(qrPayload: String, onStatus: (String) 
                                 put("id", tr.id)
                                 put("title", tr.title)
                                 put("artist", tr.artist)
-                                put("artworkUrl", tr.artworkUrl)
+                                put(
+                                    "artworkUrl",
+                                    tr.artworkUrl.ifBlank {
+                                        if (tr.id.length == 11) "https://i.ytimg.com/vi/${tr.id}/hqdefault.jpg" else ""
+                                    }
+                                )
                             }
                         )
                     }
@@ -297,7 +302,12 @@ fun SwaraViewModel.syncLibraryWithDesktop(qrPayload: String, onStatus: (String) 
                                                     put("id", tr.id)
                                                     put("title", tr.title)
                                                     put("artist", tr.artist)
-                                                    put("artworkUrl", tr.artworkUrl)
+                                                    put(
+                                                        "artworkUrl",
+                                                        tr.artworkUrl.ifBlank {
+                                                            if (tr.id.length == 11) "https://i.ytimg.com/vi/${tr.id}/hqdefault.jpg" else ""
+                                                        }
+                                                    )
                                                 }
                                             )
                                         }
