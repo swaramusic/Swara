@@ -237,6 +237,14 @@ fun SwaraViewModel.deletePlaylist(playlistId: String) {
     savePlaylists(next)
 }
 
+fun SwaraViewModel.resetPlaylistCover(playlistId: String) {
+    val next = _ui.value.playlists.map { pl ->
+        if (pl.id == playlistId) pl.copy(artworkUri = "") else pl
+    }
+    _ui.update { it.copy(playlists = next) }
+    savePlaylists(next)
+}
+
 fun SwaraViewModel.updatePlaylist(
     playlistId: String,
     newName: String,

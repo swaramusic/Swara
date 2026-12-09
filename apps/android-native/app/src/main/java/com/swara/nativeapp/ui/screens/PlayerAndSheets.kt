@@ -258,7 +258,13 @@ internal fun FullscreenPlayerOverlay(
     onToggleVideoMode: (Boolean) -> Unit = {},
     onSelectVideoHeight: (Int) -> Unit = {},
     onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
-    audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry()
+    audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry(),
+    squigglySeekbarEnabled: Boolean = true,
+    lyricsFontSize: String = "medium",
+    lyricsBlurInactive: Boolean = false,
+    lyricsOffsetMs: Int = 0,
+    autoScrollLyrics: Boolean = true,
+    tapLyricsToSeek: Boolean = true
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var isVinylMode by remember { mutableStateOf(false) }
@@ -723,6 +729,11 @@ internal fun FullscreenPlayerOverlay(
                                 positionMs = positionMs,
                                 primaryColor = primaryColor,
                                 romanize = romanizeLyrics,
+                                lyricsFontSize = lyricsFontSize,
+                                lyricsBlurInactive = lyricsBlurInactive,
+                                lyricsOffsetMs = lyricsOffsetMs,
+                                autoScrollLyrics = autoScrollLyrics,
+                                tapLyricsToSeek = tapLyricsToSeek,
                                 onSeek = onSeek
                             )
                         }
@@ -892,13 +903,39 @@ internal fun FullscreenPlayerOverlay(
                 }
 
                 Column {
-                    SquigglySeekbar(
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        isPlaying = isPlaying,
-                        primaryColor = primaryColor,
-                        onSeek = onSeek
-                    )
+                    if (squigglySeekbarEnabled) {
+                        SquigglySeekbar(
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            isPlaying = isPlaying,
+                            primaryColor = primaryColor,
+                            onSeek = onSeek
+                        )
+                    } else {
+                        val frac = if (durationMs > 0L) {
+                            (positionMs.toFloat() / durationMs).coerceIn(
+                                0f,
+                                1f
+                            )
+                        } else {
+                            0f
+                        }
+                        Slider(
+                            value = frac,
+                            onValueChange = { f ->
+                                if (durationMs > 0L) {
+                                    onSeek(
+                                        (f * durationMs).toLong()
+                                    )
+                                }
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = primaryColor,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
+                            )
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -1108,6 +1145,11 @@ internal fun LyricsView(
     positionMs: Long,
     romanize: Boolean,
     primaryColor: Color,
+    lyricsFontSize: String = "medium",
+    lyricsBlurInactive: Boolean = false,
+    lyricsOffsetMs: Int = 0,
+    autoScrollLyrics: Boolean = true,
+    tapLyricsToSeek: Boolean = true,
     onSeek: (Long) -> Unit
 ) {
     if (isLoading) {
@@ -1122,12 +1164,15 @@ internal fun LyricsView(
         )
         return
     }
-    val activeIdx = remember(lyrics, positionMs) {
-        if (!lyrics.synced) -1 else lyrics.lines.indexOfLast { positionMs >= it.startMs }
+    val effectivePosMs = (positionMs + lyricsOffsetMs).coerceAtLeast(0L)
+    val activeIdx = remember(lyrics, effectivePosMs) {
+        if (!lyrics.synced) -1 else lyrics.lines.indexOfLast { effectivePosMs >= it.startMs }
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(activeIdx) {
-        if (activeIdx >= 0) listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0))
+    LaunchedEffect(activeIdx, autoScrollLyrics) {
+        if (autoScrollLyrics && activeIdx >= 0) {
+            listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0))
+        }
     }
     LazyColumn(
         state = listState,
@@ -1148,17 +1193,17 @@ internal fun LyricsView(
                     .background(
                         if (isActive) Color.White.copy(alpha = 0.10f) else Color.Transparent
                     )
-                    .clickable(enabled = lyrics.synced) { onSeek(line.startMs) }
+                    .clickable(enabled = lyrics.synced && tapLyricsToSeek) { onSeek(line.startMs) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (isActive && lyrics.synced) {
                     val nextStartMs = lyrics.lines.getOrNull(idx + 1)?.startMs ?: (line.startMs + 4000L)
-                    val annotated = remember(line, positionMs, nextStartMs) {
+                    val annotated = remember(line, effectivePosMs, nextStartMs) {
                         androidx.compose.ui.text.buildAnnotatedString {
                             if (line.words.isNotEmpty()) {
                                 line.words.forEachIndexed { wIdx, word ->
-                                    val activeWord = positionMs >= word.startMs
+                                    val activeWord = effectivePosMs >= word.startMs
                                     pushStyle(
                                         androidx.compose.ui.text.SpanStyle(
                                             color = if (activeWord) {
@@ -1179,7 +1224,7 @@ internal fun LyricsView(
                                 val span = (nextStartMs - line.startMs).coerceAtLeast(
                                     600L
                                 ).toFloat()
-                                val frac = ((positionMs - line.startMs).coerceAtLeast(0L) / span).coerceIn(
+                                val frac = ((effectivePosMs - line.startMs).coerceAtLeast(0L) / span).coerceIn(
                                     0f,
                                     1f
                                 )
@@ -1203,19 +1248,35 @@ internal fun LyricsView(
                             }
                         }
                     }
+                    val activeFontSp = when (lyricsFontSize) {
+                        "small" -> 18.sp
+                        "large" -> 26.sp
+                        else -> 22.sp
+                    }
                     Text(
                         text = annotated,
-                        fontSize = 22.sp,
+                        fontSize = activeFontSp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 } else {
+                    val activeFontSp = when (lyricsFontSize) {
+                        "small" -> 18.sp
+                        "large" -> 26.sp
+                        else -> 22.sp
+                    }
+                    val inactiveFontSp = when (lyricsFontSize) {
+                        "small" -> 15.sp
+                        "large" -> 22.sp
+                        else -> 18.sp
+                    }
+                    val inactiveAlpha = if (lyricsBlurInactive) 0.24f else 0.42f
                     Text(
                         text = line.text,
-                        fontSize = if (isActive) 22.sp else 18.sp,
+                        fontSize = if (isActive) activeFontSp else inactiveFontSp,
                         fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
                         color = when {
                             isActive -> Color.White
-                            lyrics.synced -> Color.White.copy(alpha = 0.42f)
+                            lyrics.synced -> Color.White.copy(alpha = inactiveAlpha)
                             else -> Color.White.copy(alpha = 0.88f)
                         }
                     )
