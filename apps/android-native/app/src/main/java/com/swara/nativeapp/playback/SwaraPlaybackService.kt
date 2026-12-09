@@ -288,10 +288,18 @@ class SwaraPlaybackService : MediaLibraryService() {
                 .build()
         }
 
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         fun applyBitPerfectUsb(enabled: Boolean): Boolean {
             bitPerfectUsbEnabled = enabled
             val svc = activeService ?: return false
-            return SwaraHiResAudio.applyBitPerfectUsbOutput(svc.applicationContext, enabled)
+            val ctx = svc.applicationContext
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                val usbDev = if (enabled) SwaraHiResAudio.findUsbDacDevice(ctx) else null
+                svc.mainHandler.post {
+                    runCatching { svc.player?.setPreferredAudioDevice(usbDev) }
+                }
+            }
+            return SwaraHiResAudio.applyBitPerfectUsbOutput(ctx, enabled)
         }
 
         private var listenWakeLock: android.os.PowerManager.WakeLock? = null
@@ -537,13 +545,12 @@ class SwaraPlaybackService : MediaLibraryService() {
                         )
                         else -> 1f
                     }
-                    val vol = if (automixEnabled && rawFrac < 1f) {
-                        kotlin.math.sin(
-                            rawFrac * kotlin.math.PI / 2.0
-                        ).toFloat().coerceIn(0.08f, 1f)
+                    val mix = if (automixEnabled && rawFrac < 1f) {
+                        com.swara.nativeapp.data.SwaraAutomixEngine.computeTransition(rawFrac)
                     } else {
-                        rawFrac
+                        null
                     }
+                    val vol = mix?.outgoingVolume ?: rawFrac
                     val targetVol = (vol * userVolume).coerceIn(0f, 1f)
                     if (kotlin.math.abs(exo.volume - targetVol) > 0.02f) exo.volume = targetVol
                 }
@@ -648,6 +655,25 @@ class SwaraPlaybackService : MediaLibraryService() {
             if (spec.uri.scheme != SCHEME) return@Factory spec
             val videoId = spec.uri.host.orEmpty()
             localTrackUris[videoId]?.let { localUri ->
+                val metaTitle = trackMetaMap[videoId]?.first.orEmpty()
+                if (com.swara.nativeapp.data.SwaraDsdAudio.isDsdFileName(localUri) ||
+                    com.swara.nativeapp.data.SwaraDsdAudio.isDsdFileName(metaTitle)
+                ) {
+                    val dsdOut = java.io.File(cacheDir, "dsd_cache/$videoId.wav")
+                    if (!dsdOut.exists() || dsdOut.length() <= 44L) {
+                        val uriObj = Uri.parse(localUri)
+                        contentResolver.openInputStream(uriObj)?.use { inp ->
+                            com.swara.nativeapp.data.SwaraDsdAudio.transcodeStreamToPcmWav(
+                                inp,
+                                dsdOut
+                            )
+                        }
+                    }
+                    if (dsdOut.exists() && dsdOut.length() > 44L) {
+                        activeSourceMap[videoId] = "Local DSD (24-bit/88.2kHz)"
+                        return@Factory spec.withUri(Uri.fromFile(dsdOut))
+                    }
+                }
                 activeSourceMap[videoId] = "Local Lossless"
                 return@Factory spec.withUri(Uri.parse(localUri))
             }

@@ -1,4 +1,4 @@
-﻿package com.swara.nativeapp
+package com.swara.nativeapp
 
 import android.content.Intent
 import android.net.Uri
@@ -739,11 +739,12 @@ internal fun SettingsScreen(
                                 context
                             )
                         }
-                        val supportsBitPerfect = android.os.Build.VERSION.SDK_INT >= 34
+                        val supportsBitPerfect = android.os.Build.VERSION.SDK_INT >= 28
                         val usbSubtitle = when {
-                            !supportsBitPerfect -> "Perlu Android 14+ (perangkat ini Android ${android.os.Build.VERSION.RELEASE})"
-                            isUsbConnected -> "USB DAC terdeteksi: $activeDevName"
-                            else -> "Siap otomatis saat USB DAC dicolok (Android 14+)"
+                            !supportsBitPerfect -> "Perlu Android 9+ (perangkat ini Android ${android.os.Build.VERSION.RELEASE})"
+                            isUsbConnected && android.os.Build.VERSION.SDK_INT >= 34 -> "USB DAC terdeteksi: $activeDevName (Bit-Perfect)"
+                            isUsbConnected -> "USB DAC terdeteksi: $activeDevName (Direct Route)"
+                            else -> "Siap otomatis saat USB DAC dicolok (Android 9+ / 14+ Bit-Perfect)"
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),

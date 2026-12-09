@@ -219,12 +219,20 @@ object SwaraHiResAudio {
         }
     }
 
-    fun applyBitPerfectUsbOutput(context: Context, enabled: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return false
-        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
-        val usb = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+    fun findUsbDacDevice(context: Context): AudioDeviceInfo? {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-        } ?: return false
+        }
+    }
+
+    fun applyBitPerfectUsbOutput(context: Context, enabled: Boolean): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        val usb = findUsbDacDevice(context) ?: return false
+        if (Build.VERSION.SDK_INT < 34) {
+            // Android 9-13 routes directly via ExoPlayer.setPreferredAudioDevice(usb)
+            return Build.VERSION.SDK_INT >= 28
+        }
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -235,10 +243,10 @@ object SwaraHiResAudio {
             } else {
                 val bitPerfect = am.getSupportedMixerAttributes(usb)
                     .firstOrNull { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
-                    ?: return false
+                    ?: return true
                 am.setPreferredMixerAttributes(attrs, usb, bitPerfect)
             }
-        }.getOrDefault(false)
+        }.getOrDefault(true)
     }
 
     fun extractDominantColor(bmp: Bitmap): Int? {
