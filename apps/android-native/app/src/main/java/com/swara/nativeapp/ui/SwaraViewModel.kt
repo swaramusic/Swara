@@ -135,6 +135,8 @@ data class SwaraUiState(
     val dynamicCoverColorArgb: Int? = null,
     val audioTelemetry: com.swara.nativeapp.data.AudioTelemetry = com.swara.nativeapp.data.AudioTelemetry(),
     val audioOffloadEnabled: Boolean = false,
+    val jiosaavnEnabled: Boolean = true,
+    val directSourceStreamEnabled: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -268,6 +270,12 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 downloadTreeUri = prefs.getString("download_tree_uri", "") ?: "",
                 audioOffloadEnabled = prefs.getBoolean("audio_offload", false).also {
                     SwaraPlaybackService.audioOffloadEnabled = it
+                },
+                jiosaavnEnabled = prefs.getBoolean("source_jiosaavn", true).also {
+                    SwaraPlaybackService.jiosaavnEnabled = it
+                },
+                directSourceStreamEnabled = prefs.getBoolean("direct_source_stream", false).also {
+                    SwaraPlaybackService.directSourceStreamEnabled = it
                 },
                 speed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f),
                 pitch = prefs.getFloat("playback_pitch", 1.0f).coerceIn(0.5f, 2.0f),
@@ -1282,6 +1290,19 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() {
         _ui.update { it.copy(errorMessage = null) }
+    }
+
+    fun setJioSaavnEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("source_jiosaavn", enabled).apply()
+        SwaraPlaybackService.jiosaavnEnabled = enabled
+        SwaraPlaybackService.clearStreamCache()
+        _ui.update { it.copy(jiosaavnEnabled = enabled) }
+    }
+
+    fun setDirectSourceStream(enabled: Boolean) {
+        prefs.edit().putBoolean("direct_source_stream", enabled).apply()
+        SwaraPlaybackService.directSourceStreamEnabled = enabled
+        _ui.update { it.copy(directSourceStreamEnabled = enabled) }
     }
 
     override fun onCleared() {
