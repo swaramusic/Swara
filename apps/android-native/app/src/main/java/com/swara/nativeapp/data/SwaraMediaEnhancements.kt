@@ -298,6 +298,89 @@ object SwaraMediaEnhancements {
         }.getOrDefault(false)
     }
 
+    data class LosslessSourceModule(
+        val id: String,
+        val name: String,
+        val url: String,
+        val enabled: Boolean = true,
+        val lastStatus: String = ""
+    )
+
+    fun decodeLosslessModules(raw: String): List<LosslessSourceModule> = runCatching {
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val url = o.optString("url").trim()
+            if (url.isBlank()) return@mapNotNull null
+            LosslessSourceModule(
+                id = o.optString("id").ifBlank { "mod_$i" },
+                name = o.optString("name").ifBlank { "Lossless Source ${i + 1}" },
+                url = url,
+                enabled = o.optBoolean("enabled", true),
+                lastStatus = o.optString("lastStatus")
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun encodeLosslessModules(modules: List<LosslessSourceModule>): String = JSONArray().apply {
+        modules.forEach { m ->
+            put(
+                JSONObject()
+                    .put("id", m.id)
+                    .put("name", m.name)
+                    .put("url", m.url)
+                    .put("enabled", m.enabled)
+                    .put("lastStatus", m.lastStatus)
+            )
+        }
+    }.toString()
+
+    fun enqueueOfflineScrobble(existingJson: String, track: Track, tsSec: Long): String {
+        val arr = runCatching { JSONArray(existingJson) }.getOrDefault(JSONArray())
+        arr.put(
+            JSONObject()
+                .put("id", track.id)
+                .put("title", track.title)
+                .put("artist", track.artist)
+                .put("ts", tsSec)
+        )
+        return arr.toString()
+    }
+
+    fun countOfflineScrobbles(existingJson: String): Int =
+        runCatching { JSONArray(existingJson).length() }.getOrDefault(0)
+
+    fun flushOfflineScrobbles(existingJson: String, token: String): Pair<Int, String> {
+        val cleanToken = token.trim()
+        if (cleanToken.isBlank()) return 0 to existingJson
+        val arr = runCatching { JSONArray(existingJson) }.getOrDefault(JSONArray())
+        if (arr.length() == 0) return 0 to "[]"
+        val remaining = JSONArray()
+        var flushed = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val t = Track(
+                id = o.optString("id"),
+                title = o.optString("title"),
+                artist = o.optString("artist"),
+                artworkUrl = ""
+            )
+            val ts = o.optLong("ts", System.currentTimeMillis() / 1000L)
+            val bodyJson = buildListenBrainzPayload(t, false, ts).toString()
+            val ok = runCatching {
+                val req = Request.Builder()
+                    .url("https://api.listenbrainz.org/1/submit-listens")
+                    .header("Authorization", "Token $cleanToken")
+                    .header("Content-Type", "application/json")
+                    .post(bodyJson.toRequestBody("application/json".toMediaType()))
+                    .build()
+                http.newCall(req).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            if (ok) flushed++ else remaining.put(o)
+        }
+        return flushed to remaining.toString()
+    }
+
     fun encodeEqPresets(presets: List<EqPreset>): String = JSONArray().apply {
         presets.forEach { p ->
             put(
