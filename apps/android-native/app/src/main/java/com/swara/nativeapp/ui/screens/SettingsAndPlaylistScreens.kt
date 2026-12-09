@@ -403,48 +403,6 @@ internal fun SettingsScreen(
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            listOf(
-                                "high" to "Best (Max)",
-                                "medium" to "Normal (128k)",
-                                "low" to "Saver (48k)"
-                            ).forEach { (id, label) ->
-                                val selected = audioQuality == id
-                                Surface(
-                                    color = if (selected) {
-                                        primaryColor
-                                    } else {
-                                        TextInk.copy(
-                                            alpha = 0.08f
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.weight(
-                                        1f
-                                    ).clip(
-                                        RoundedCornerShape(50)
-                                    ).clickable { onSelectAudioQuality(id) }
-                                ) {
-                                    Text(
-                                        label,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else TextInk,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            "Streaming selects highest source bitrate (~160–256kbps Opus/AAC). Local FLAC/WAV plays in native Lossless.",
-                            fontSize = 11.sp,
-                            color = TextInk.copy(alpha = 0.55f),
-                            lineHeight = 15.sp
-                        )
                         SettingsFlatRow(
                             Icons.Default.Tune,
                             S.soundStyleBtn,
@@ -867,9 +825,6 @@ internal fun SettingsScreen(
                             onClick = { showSourcesDialog = true }
                         )
                         if (showSourcesDialog) {
-                            var addonDraft by remember { mutableStateOf(losslessModuleUrl) }
-                            var addonStatus by remember { mutableStateOf<String?>(null) }
-                            val modScope = rememberCoroutineScope()
                             AlertDialog(
                                 onDismissRequest = { showSourcesDialog = false },
                                 containerColor = CardDark,
@@ -877,19 +832,42 @@ internal fun SettingsScreen(
                                 textContentColor = TextInk,
                                 title = { Text("Sources (Urutan Sumber Audio)") },
                                 text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    "1. JioSaavn (Up to 320 kbps)",
+                                                    "1. File Lokal (FLAC / WAV / ALAC)",
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontSize = 14.sp
                                                 )
                                                 Text(
-                                                    "AAC 320kbps gratis • terkadang bisa berbeda versi lagu",
+                                                    "Selalu diputar Lossless native dari penyimpanan HP",
+                                                    fontSize = 11.sp,
+                                                    color = TextInk.copy(alpha = 0.6f)
+                                                )
+                                            }
+                                            Text(
+                                                "Otomatis",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = primaryColor
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    "2. JioSaavn (320 kbps AAC)",
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 14.sp
+                                                )
+                                                Text(
+                                                    "Kualitas streaming 320 kbps (bila lagu cocok)",
                                                     fontSize = 11.sp,
                                                     color = TextInk.copy(alpha = 0.6f)
                                                 )
@@ -909,12 +887,12 @@ internal fun SettingsScreen(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    "2. YouTube Music (Fallback)",
+                                                    "3. YouTube Music (Fallback)",
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontSize = 14.sp
                                                 )
                                                 Text(
-                                                    "Lossy Opus/AAC • Full katalog & Radio • Selalu aktif",
+                                                    "Opus/AAC (~160–256 kbps) • Katalog penuh & Radio",
                                                     fontSize = 11.sp,
                                                     color = TextInk.copy(alpha = 0.6f)
                                                 )
@@ -926,56 +904,11 @@ internal fun SettingsScreen(
                                                 color = primaryColor
                                             )
                                         }
-                                        HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
-                                        Text(
-                                            "Addon / Server Lossless (Opsional)",
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            "Kosongkan bila tidak punya server addon FLAC/ALAC atau WebDAV.",
-                                            fontSize = 11.sp,
-                                            color = TextInk.copy(alpha = 0.6f)
-                                        )
-                                        OutlinedTextField(
-                                            value = addonDraft,
-                                            onValueChange = { addonDraft = it },
-                                            placeholder = { Text("https://... (opsional)") },
-                                            singleLine = true
-                                        )
-                                        if (addonDraft.isNotBlank()) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    addonStatus = "Menguji..."
-                                                    modScope.launch(
-                                                        kotlinx.coroutines.Dispatchers.IO
-                                                    ) {
-                                                        val r = com.swara.nativeapp.data.SwaraHiResAudio
-                                                            .testLosslessModule(addonDraft)
-                                                        addonStatus = r.getOrElse { "Gagal: ${it.message ?: "Error"}" }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) { Text("Test Koneksi Addon", color = primaryColor) }
-                                        }
-                                        if (addonStatus != null) {
-                                            Text(
-                                                addonStatus!!,
-                                                fontSize = 12.sp,
-                                                color = primaryColor
-                                            )
-                                        }
                                     }
                                 },
                                 confirmButton = {
-                                    TextButton(onClick = {
-                                        onSaveLosslessModuleUrl(addonDraft)
-                                        showSourcesDialog = false
-                                    }) { Text("Simpan", color = primaryColor) }
-                                },
-                                dismissButton = {
                                     TextButton(onClick = { showSourcesDialog = false }) {
-                                        Text("Tutup", color = TextInk)
+                                        Text("Selesai", color = primaryColor)
                                     }
                                 }
                             )
@@ -1053,7 +986,7 @@ internal fun SettingsScreen(
                             )
                         }
                         Text(
-                            "On Wi-Fi: ${audioQualityWifi.uppercase()}",
+                            "On Wi-Fi: ${if (audioQualityWifi == "lossless" || audioQualityWifi == "high") "320K MAX" else audioQualityWifi.uppercase()}",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = TextInk.copy(alpha = 0.72f)
@@ -1063,12 +996,11 @@ internal fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             listOf(
-                                "lossless" to "Lossless",
-                                "high" to "High 320k",
-                                "medium" to "Medium",
-                                "low" to "Low"
+                                "high" to "320k Max",
+                                "medium" to "Normal",
+                                "low" to "Hemat"
                             ).forEach { (id, lbl) ->
-                                val sel = audioQualityWifi == id
+                                val sel = audioQualityWifi == id || (id == "high" && audioQualityWifi == "lossless")
                                 Surface(
                                     color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
                                     shape = RoundedCornerShape(50),
@@ -1076,7 +1008,7 @@ internal fun SettingsScreen(
                                         1f
                                     ).clip(RoundedCornerShape(50)).clickable {
                                         onSelectNetworkQuality(id, audioQualityMobile)
-                                        onSelectAudioQuality(if (id == "lossless") "high" else id)
+                                        onSelectAudioQuality(id)
                                     }
                                 ) {
                                     Text(
@@ -1091,7 +1023,7 @@ internal fun SettingsScreen(
                             }
                         }
                         Text(
-                            "On Mobile Data: ${audioQualityMobile.uppercase()}",
+                            "On Mobile Data: ${if (audioQualityMobile == "lossless" || audioQualityMobile == "high") "320K MAX" else audioQualityMobile.uppercase()}",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = TextInk.copy(alpha = 0.72f)
@@ -1101,12 +1033,11 @@ internal fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             listOf(
-                                "lossless" to "Lossless",
-                                "high" to "High 320k",
-                                "medium" to "Medium",
-                                "low" to "Low"
+                                "high" to "320k Max",
+                                "medium" to "Normal",
+                                "low" to "Hemat"
                             ).forEach { (id, lbl) ->
-                                val sel = audioQualityMobile == id
+                                val sel = audioQualityMobile == id || (id == "high" && audioQualityMobile == "lossless")
                                 Surface(
                                     color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
                                     shape = RoundedCornerShape(50),
@@ -1127,48 +1058,12 @@ internal fun SettingsScreen(
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.HighQuality,
-                                contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Kualitas Tertinggi + USB Bit-Perfect",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "YouTube Music maks. Opus/AAC (lossy) • FLAC/WAV lokal & USB DAC lossless",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = audioQuality == "high" && audioQualityWifi == "high",
-                                onCheckedChange = { enabled ->
-                                    val target = if (enabled) "high" else "medium"
-                                    onSelectAudioQuality(target)
-                                    onSelectNetworkQuality(target, audioQualityMobile)
-                                    if (enabled && !bitPerfectUsbEnabled) {
-                                        onToggleBitPerfectUsb(
-                                            true
-                                        )
-                                    }
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
+                        Text(
+                            "Streaming maks. 320 kbps AAC (JioSaavn) atau Opus/AAC (YouTube). File lokal FLAC/WAV selalu diputar Lossless native.",
+                            fontSize = 11.sp,
+                            color = TextInk.copy(alpha = 0.55f),
+                            lineHeight = 15.sp
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1271,12 +1166,6 @@ internal fun SettingsScreen(
                             ltLabel,
                             primaryColor,
                             onClick = onOpenListenTogether
-                        )
-                        SettingsFlatRow(
-                            Icons.Default.QrCodeScanner,
-                            "Scan QR Sync ke Desktop",
-                            primaryColor,
-                            onClick = { onOpenListenTogether() }
                         )
                     }
                 }
