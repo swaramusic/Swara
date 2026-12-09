@@ -444,4 +444,37 @@ class SwaraCoreLogicTest {
             davHits[0].second
         )
     }
+
+    @Test
+    fun dsdHeaderParser_andAutomixBpmTransition_workCleanly() {
+        // Minimal valid DSF header (DSD + fmt + data)
+        val buf = java.nio.ByteBuffer.allocate(96).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buf.put("DSD ".toByteArray(Charsets.US_ASCII))
+        buf.putLong(28L) // dsd chunk size
+        buf.putLong(96L) // total size
+        buf.putLong(0L)
+        buf.position(28)
+        buf.put("fmt ".toByteArray(Charsets.US_ASCII))
+        buf.putLong(52L) // fmt size -> data at 28 + 52 = 80
+        buf.putInt(1)
+        buf.putInt(0)
+        buf.putInt(2) // channel type
+        buf.putInt(2) // channels
+        buf.putInt(2_822_400) // DSD64
+        buf.putInt(1) // 1 bit per sample
+        buf.putLong(0L)
+        buf.putInt(4096)
+        buf.position(80)
+        buf.put("data".toByteArray(Charsets.US_ASCII))
+        buf.putLong(16L)
+        val hdr = com.swara.nativeapp.data.SwaraDsdAudio.parseHeader(buf.array())
+        assertNotNull(hdr)
+        assertEquals("DSF", hdr!!.format)
+        assertEquals(2_822_400, hdr.sampleRateHz)
+        assertEquals(2, hdr.channels)
+
+        val trans = com.swara.nativeapp.data.SwaraAutomixEngine.computeTransition(0.5f, 120f, 126f)
+        assertTrue(trans.outgoingVolume > 0.6f && trans.outgoingVolume < 0.8f)
+        assertTrue(trans.speedFactor > 1.0f && trans.speedFactor <= 1.08f)
+    }
 }
