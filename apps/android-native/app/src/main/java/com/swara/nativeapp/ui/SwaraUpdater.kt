@@ -129,7 +129,7 @@ internal object SwaraUpdater {
             httpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("HTTP ${res.code}")
                 val body = res.body ?: error("Body kosong")
-                val total = body.contentLength().coerceAtLeast(1L)
+                val total = body.contentLength()
                 var downloaded = 0L
                 body.byteStream().use { input ->
                     tmp.outputStream().use { output ->
@@ -139,8 +139,10 @@ internal object SwaraUpdater {
                             if (read == -1) break
                             output.write(buf, 0, read)
                             downloaded += read
-                            val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 99)
-                            onProgress(pct)
+                            if (total > 0L) {
+                                val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 99)
+                                onProgress(pct)
+                            }
                         }
                     }
                 }
@@ -164,7 +166,7 @@ internal object SwaraUpdater {
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(permIntent)
+            runCatching { context.startActivity(permIntent) }
             return false
         }
         val uri = FileProvider.getUriForFile(
@@ -176,7 +178,6 @@ internal object SwaraUpdater {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(installIntent)
-        return true
+        return runCatching { context.startActivity(installIntent); true }.getOrDefault(false)
     }
 }

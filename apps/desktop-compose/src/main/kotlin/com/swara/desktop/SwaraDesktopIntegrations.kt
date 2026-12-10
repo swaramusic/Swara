@@ -78,7 +78,7 @@ class SwaraDiscordRpc(private val clientId: String = "1220000000000000000") {
     private val pid = ProcessHandle.current().pid().toInt()
 
     @Synchronized
-    fun updatePresence(track: DesktopTrack?, isPlaying: Boolean, posMs: Long, durationMs: Long) {
+    fun updatePresence(track: DesktopTrack?, isPlaying: Boolean, posMs: Long, durationMs: Long, statusFormat: String = "song") {
         if (track == null) {
             clearPresence()
             return
@@ -92,8 +92,20 @@ class SwaraDiscordRpc(private val clientId: String = "1220000000000000000") {
 
             val activity = JSONObject().apply {
                 put("type", 2) // Listening
-                put("details", track.title.take(120))
-                put("state", "by ${track.artist}".take(120))
+                when (statusFormat) {
+                    "artist" -> {
+                        put("details", track.artist.take(120))
+                        put("state", track.title.take(120))
+                    }
+                    "name" -> {
+                        put("details", "Swara Desktop")
+                        put("state", "${track.title} — ${track.artist}".take(120))
+                    }
+                    else -> {
+                        put("details", track.title.take(120))
+                        put("state", "by ${track.artist}".take(120))
+                    }
+                }
                 if (isPlaying && endSec > startSec) {
                     put("timestamps", JSONObject().put("start", startSec).put("end", endSec))
                 }
@@ -253,13 +265,114 @@ object SwaraScrobbler {
         queueFile.writeText(remaining.toString())
         return sent
     }
+
+    fun offlineCount(): Int = runCatching {
+        if (!queueFile.exists()) 0 else JSONArray(queueFile.readText()).length()
+    }.getOrDefault(0)
+
+    fun submitLastFm(
+        apiKey: String,
+        apiSecret: String,
+        sessionKey: String,
+        title: String,
+        artist: String,
+        isNowPlaying: Boolean,
+        timestampSec: Long = System.currentTimeMillis() / 1000L,
+    ): Boolean {
+        val key = apiKey.trim()
+        val sec = apiSecret.trim()
+        val sk = sessionKey.trim()
+        if (key.isBlank() || sec.isBlank() || sk.isBlank() || title.isBlank()) return false
+        val params = mutableMapOf(
+            "method" to if (isNowPlaying) "track.updateNowPlaying" else "track.scrobble",
+            "api_key" to key,
+            "sk" to sk,
+            "track" to title,
+            "artist" to artist.ifBlank { "Unknown Artist" },
+        )
+        if (!isNowPlaying) params["timestamp"] = timestampSec.toString()
+        val raw = params.toSortedMap().entries.joinToString("") { "${it.key}${it.value}" } + sec
+        val md5 = java.security.MessageDigest.getInstance("MD5").digest(raw.toByteArray(Charsets.UTF_8))
+        val sig = md5.joinToString("") { "%02x".format(it) }
+        val form = okhttp3.FormBody.Builder().apply {
+            params.forEach { (k, v) -> add(k, v) }
+            add("api_sig", sig)
+            add("format", "json")
+        }.build()
+        return runCatching {
+            val req = Request.Builder().url("https://ws.audioscrobbler.com/2.0/").post(form).build()
+            http.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    fun fetchSponsorSegments(videoId: String): List<Pair<Long, Long>> {
+        if (videoId.isBlank() || videoId.startsWith("loc_")) return emptyList()
+        val cats = """["sponsor","intro","outro","music_offtopic"]"""
+        val url = "https://sponsor.ajay.app/api/skipSegments?videoID=$videoId&categories=${java.net.URLEncoder.encode(cats, "UTF-8")}"
+        return runCatching {
+            val req = Request.Builder().url(url).build()
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@use emptyList()
+                val arr = JSONArray(res.body?.string().orEmpty())
+                (0 until arr.length()).mapNotNull { i ->
+                    val seg = arr.optJSONObject(i)?.optJSONArray("segment") ?: return@mapNotNull null
+                    val s = (seg.optDouble(0, -1.0) * 1000).toLong()
+                    val e = (seg.optDouble(1, -1.0) * 1000).toLong()
+                    if (s >= 0 && e > s + 500) s to e else null
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun translateLines(lines: List<String>, targetLang: String): List<String> {
+        if (lines.isEmpty() || targetLang.isBlank()) return lines
+        val joined = lines.joinToString("\n")
+        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t&q=${java.net.URLEncoder.encode(joined, "UTF-8")}"
+        return runCatching {
+            val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@use lines
+                val arr = JSONArray(res.body?.string().orEmpty()).optJSONArray(0) ?: return@use lines
+                val sb = StringBuilder()
+                for (i in 0 until arr.length()) {
+                    sb.append(arr.optJSONArray(i)?.optString(0).orEmpty())
+                }
+                val translated = sb.toString().lines()
+                if (translated.size == lines.size) translated else lines
+            }
+        }.getOrDefault(lines)
+    }
+
+    fun checkLatestGithubRelease(currentVersion: String = "1.0.0"): String {
+        return runCatching {
+            val req = Request.Builder()
+                .url("https://api.github.com/repos/swaramusic/Swara/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .build()
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@use "Check failed (HTTP ${res.code})"
+                val obj = JSONObject(res.body?.string().orEmpty())
+                val tag = obj.optString("tag_name").ifBlank { "latest" }
+                val cleanTag = tag.removePrefix("v")
+                if (cleanTag == currentVersion) "Swara Desktop $currentVersion — Up to date" else "New release available: $tag"
+            }
+        }.getOrElse { "Update check failed: ${it.message}" }
+    }
+
+    fun buildM3uPlaylist(tracks: List<DesktopTrack>): String = buildString {
+        appendLine("#EXTM3U")
+        tracks.forEach { t ->
+            appendLine("#EXTINF:-1,${t.artist} - ${t.title}")
+            appendLine("https://music.youtube.com/watch?v=${t.id}")
+        }
+    }
 }
 
 /**
  * Hybrid local audio folder scanner (.mp3, .flac, .wav, .ogg, .m4a, .opus).
  */
 object SwaraLocalScanner {
-    private val supportedExt = setOf("mp3", "flac", "wav", "ogg", "m4a", "opus")
+    private val supportedExt = setOf("mp3", "flac", "wav", "ogg", "m4a", "opus", "dsf", "dff")
 
     fun scanFolder(folder: File): List<Pair<DesktopTrack, String>> {
         if (!folder.exists() || !folder.isDirectory) return emptyList()
@@ -314,7 +427,9 @@ object SwaraMobileLibrarySync {
                     val id = o.optString("id")
                     val title = o.optString("title")
                     if (id.isNotBlank() && title.isNotBlank()) {
-                        add(DesktopTrack(id, title, o.optString("artist", "Unknown"), o.optString("artworkUrl", "")))
+                        val rawArt = o.optString("artworkUrl", "").trim()
+                        val artUrl = if (rawArt.startsWith("http")) rawArt else if (id.length == 11) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else rawArt
+                        add(DesktopTrack(id, title, o.optString("artist", "Unknown"), artUrl))
                     }
                 }
             }

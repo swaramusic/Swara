@@ -174,6 +174,8 @@ data class SwaraUiState(
     val losslessModules: List<com.swara.nativeapp.data.SwaraMediaEnhancements.LosslessSourceModule> =
         emptyList(),
     val offlineScrobbleCount: Int = 0,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDownloadPct: Int? = null,
     val errorMessage: String? = null
 )
 
@@ -397,6 +399,49 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 ).distinct()
         )
         startProgressLoop()
+        checkAppUpdatesOnStartup()
+    }
+
+    fun checkAppUpdatesOnStartup() {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val curVer = runCatching {
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "1.0.0"
+            }.getOrDefault("1.0.0")
+            val upd = SwaraUpdater.checkLatestUpdate(curVer)
+            if (upd != null) {
+                _ui.update { it.copy(availableUpdate = upd) }
+            }
+        }
+    }
+
+    fun dismissAvailableUpdate() {
+        _ui.update { it.copy(availableUpdate = null, updateDownloadPct = null) }
+    }
+
+    fun installAvailableUpdate(context: android.content.Context) {
+        val upd = _ui.value.availableUpdate ?: return
+        if (_ui.value.updateDownloadPct != null) return
+        val apk = upd.apkUrl
+        if (apk == null) {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(upd.htmlUrl))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(updateDownloadPct = 0) }
+            val res = SwaraUpdater.downloadAndInstallApk(context, apk, upd.version) { pct ->
+                _ui.update { it.copy(updateDownloadPct = pct) }
+            }
+            _ui.update { it.copy(updateDownloadPct = null) }
+            res.onFailure { err ->
+                _ui.update { it.copy(errorMessage = "Update failed: ${err.message ?: "Error"}") }
+            }
+        }
     }
 
     private fun connectMediaController() {

@@ -333,7 +333,7 @@ internal fun FullscreenPlayerOverlay(
                     },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (sleepRemainingSec > 0) primaryColor else Color.White,
+                    color = Color.White,
                     modifier = Modifier.weight(1f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -446,7 +446,7 @@ internal fun FullscreenPlayerOverlay(
                                             tint = primaryColor
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Pindah Bluetooth / Speaker HP", color = primaryColor)
+                                        Text("Pindah Bluetooth / Speaker HP", color = TextInk)
                                     }
                                     Text(
                                         "Perangkat DLNA / Smart TV (Wi-Fi):",
@@ -490,13 +490,13 @@ internal fun FullscreenPlayerOverlay(
                                         }
                                     }
                                     if (castStatus != null) {
-                                        Text(castStatus!!, fontSize = 12.sp, color = primaryColor)
+                                        Text(castStatus!!, fontSize = 12.sp, color = TextInk)
                                     }
                                 }
                             },
                             confirmButton = {
                                 TextButton(onClick = { showCastDialog = false }) {
-                                    Text("Tutup", color = primaryColor)
+                                    Text("Tutup", color = TextInk)
                                 }
                             }
                         )
@@ -1353,12 +1353,12 @@ internal fun EqualizerSheetContent(
                     presetNameDraft = ""
                     showSaveDialog = true
                 }) {
-                    Text("+ Simpan Preset", fontSize = 12.sp, color = primaryColor)
+                    Text("+ Simpan Preset", fontSize = 12.sp, color = TextInk)
                 }
                 Text(
                     if (eqActive) "AudioFX Aktif" else "Siap (Putar lagu)",
                     fontSize = 11.sp,
-                    color = if (eqActive) primaryColor else TextInk.copy(alpha = 0.6f)
+                    color = if (eqActive) TextInk else TextInk.copy(alpha = 0.6f)
                 )
             }
         }
@@ -1414,7 +1414,7 @@ internal fun EqualizerSheetContent(
                     TextButton(onClick = {
                         onSaveCustomPreset(presetNameDraft)
                         showSaveDialog = false
-                    }) { Text("Simpan", color = primaryColor) }
+                    }) { Text("Simpan", color = TextInk) }
                 },
                 dismissButton = {
                     TextButton(
@@ -1718,7 +1718,7 @@ internal fun ListenTogetherSheetContent(
             }
         }
         syncStatus?.let { msg ->
-            Text(msg, fontSize = 11.sp, color = primaryColor)
+            Text(msg, fontSize = 11.sp, color = TextInk)
         }
         Spacer(Modifier.height(10.dp))
     }
@@ -2076,7 +2076,7 @@ internal fun GayaSuaraSheetContent(
                                 preset.id,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = if (selected) primaryColor else TextInk,
+                                color = TextInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

@@ -39,6 +39,7 @@ val DESKTOP_EQ_PRESETS: Map<String, List<Float>> = mapOf(
     "Acoustic" to listOf(3f, 2f, 1f, 1f, 2f, 2f, 3f, 3f, 2f, 2f),
     "Electronic" to listOf(6f, 5f, 2f, 0f, -2f, 2f, 3f, 4f, 6f, 5f),
     "Jazz" to listOf(3f, 2f, 1f, 2f, -1f, -1f, 1f, 3f, 4f, 3f),
+    "Late Night" to listOf(3f, 2f, 1f, -1f, -2f, -2f, 0f, 1f, 3f, 4f),
 )
 
 data class AudioPipelineStats(
@@ -79,6 +80,7 @@ class DesktopAudioPlayer(
     private var bitPerfectEnabled = true
     private var skipSilenceEnabled = false
     private var preferredOutputDevice = "System Default"
+    @Volatile var startPausedOnLoad: Boolean = false
 
     private val proxyTargetUrl = AtomicReference<String?>(null)
     private val proxyPort: Int by lazy { startLocalProxy() }
@@ -172,8 +174,13 @@ class DesktopAudioPlayer(
         directThread = null
     }
 
+    private inline fun runOnFx(crossinline block: () -> Unit) {
+        if (!fxStarted.get()) return
+        runCatching { Platform.runLater { block() } }
+    }
+
     private fun stopFxPlayback() {
-        Platform.runLater {
+        runOnFx {
             runCatching {
                 outgoingPlayer?.stop()
                 outgoingPlayer?.dispose()
@@ -190,6 +197,29 @@ class DesktopAudioPlayer(
         when (ext) {
             "flac" -> playFlacDirect(sourceLabel = "Local FLAC", inputProvider = { BufferedInputStream(FileInputStream(file)) })
             "wav" -> playWavDirect(file)
+            "dsf", "dff" -> {
+                Thread {
+                    runCatching {
+                        val tmpWav = File(System.getProperty("java.io.tmpdir"), "swara_dsd_${file.nameWithoutExtension}.wav")
+                        val hdr = FileInputStream(file).use { SwaraDesktopDsdAudio.transcodeStreamToPcmWav(it, tmpWav) }
+                        if (hdr != null && tmpWav.exists()) {
+                            currentPipelineStats = AudioPipelineStats(
+                                sourceLabel = "Local ${hdr.format} (DSD)",
+                                codec = "DSD -> 24-bit PCM",
+                                sampleRateHz = if (hdr.sampleRateHz >= 5_644_800) 176400 else 88200,
+                                bitDepth = 24,
+                                bitrateKbps = (hdr.sampleRateHz * hdr.channels) / 1000,
+                                outputMode = if (bitPerfectEnabled) "Bit-Perfect Direct DAC" else "Java Sound Mixer",
+                                outputDevice = preferredOutputDevice,
+                                isLossless = true
+                            )
+                            playWavDirect(tmpWav)
+                        } else {
+                            onError("Invalid DSD audio header")
+                        }
+                    }.onFailure { onError(it.message ?: "Failed to decode DSD") }
+                }.start()
+            }
             else -> {
                 currentPipelineStats = AudioPipelineStats(
                     sourceLabel = "Local ${ext.uppercase()}",
@@ -218,16 +248,24 @@ class DesktopAudioPlayer(
         )
     }
 
-    fun playUrl(url: String, seekMs: Long = 0L, qualityLabel: String = "high") {
-        val kbps = when (qualityLabel) {
+    fun playUrl(
+        url: String,
+        seekMs: Long = 0L,
+        qualityLabel: String = "high",
+        actualBitrateKbps: Int = 0,
+        actualSampleRateHz: Int = 44100,
+        sourceLabel: String = "YouTube Music",
+        codec: String = "AAC",
+    ) {
+        val kbps = if (actualBitrateKbps > 0) actualBitrateKbps else when (qualityLabel) {
             "low" -> 48
             "medium" -> 128
             else -> 256
         }
         currentPipelineStats = AudioPipelineStats(
-            sourceLabel = "YouTube Music",
-            codec = "AAC / Opus",
-            sampleRateHz = 48000,
+            sourceLabel = sourceLabel,
+            codec = codec,
+            sampleRateHz = actualSampleRateHz,
             bitDepth = 16,
             bitrateKbps = kbps,
             outputMode = "JavaFX Media Engine",
@@ -389,7 +427,31 @@ class DesktopAudioPlayer(
                                 return
                             }
                             liveAudioLevel = computePcmLevel(data, len)
-                            activeLine.write(data, 0, len)
+                            if (!bitPerfectEnabled && bitDepth == 16 && (reverbPct > 1f || fadeMultiplier < 0.999 || replayGainEnabled || currentEqBands.any { kotlin.math.abs(it) > 0.2f })) {
+                                val avgDb = currentEqBands.average().toDouble()
+                                val eqGain = kotlin.math.exp(kotlin.math.ln(10.0) * ((avgDb * 0.4) / 20.0)).toFloat().coerceIn(0.5f, 1.8f)
+                                val rgGain = if (replayGainEnabled) 0.82f else 1.0f
+                                val totalGain = (eqGain * rgGain * fadeMultiplier.toFloat()).coerceIn(0.0f, 1.8f)
+                                val wet = (reverbPct / 100f) * 0.35f
+                                val echoOffsetBytes = (sampleRate / 12) * 2
+                                val proc = data.copyOf(len)
+                                var idx = 0
+                                while (idx + 1 < len) {
+                                    var s = ((proc[idx + 1].toInt() shl 8) or (proc[idx].toInt() and 0xFF)).toFloat() * totalGain
+                                    if (wet > 0.005f && idx >= echoOffsetBytes) {
+                                        val prevIdx = idx - echoOffsetBytes
+                                        val prevS = ((proc[prevIdx + 1].toInt() shl 8) or (proc[prevIdx].toInt() and 0xFF)).toFloat()
+                                        s += prevS * wet
+                                    }
+                                    val clamped = s.toInt().coerceIn(-32768, 32767)
+                                    proc[idx] = (clamped and 0xFF).toByte()
+                                    proc[idx + 1] = ((clamped ushr 8) and 0xFF).toByte()
+                                    idx += 2
+                                }
+                                activeLine.write(proc, 0, len)
+                            } else {
+                                activeLine.write(data, 0, len)
+                            }
                             val bytesPerFrame = (bitDepth / 8).coerceAtLeast(1) * 2
                             samplesPlayed += (len / bytesPerFrame)
                             val durMs = if (sampleRate > 0) (totalSamples * 1000L) / sampleRate else 0L
@@ -428,7 +490,25 @@ class DesktopAudioPlayer(
 
     private fun isSilentPcm(buf: ByteArray, len: Int): Boolean = computePcmLevel(buf, len) < 0.002f
 
-    private fun effectiveVolume(): Double = if (replayGainEnabled) (currentVolume * 0.82).coerceIn(0.0, 1.0) else currentVolume
+    @Volatile
+    private var automixEnabled: Boolean = false
+
+    @Volatile
+    private var reverbPct: Float = 0f
+
+    @Volatile
+    private var fadeMultiplier: Double = 1.0
+
+    fun setAutomixEnabled(enabled: Boolean) {
+        automixEnabled = enabled
+        if (enabled && crossfadeSeconds < 5) crossfadeSeconds = 5
+    }
+
+    fun setReverbPct(pct: Float) {
+        reverbPct = pct.coerceIn(0f, 100f)
+    }
+
+    private fun effectiveVolume(): Double = ((if (replayGainEnabled) (currentVolume * 0.82).coerceIn(0.0, 1.0) else currentVolume) * fadeMultiplier).coerceIn(0.0, 1.0)
 
     private fun playMediaUri(mediaUri: String, seekMs: Long) {
         stopDirectPlayback()
@@ -440,20 +520,27 @@ class DesktopAudioPlayer(
                 outgoingPlayer = null
 
                 val prev = player
-                if (prev != null && crossfadeSeconds > 0 && prev.status == MediaPlayer.Status.PLAYING) {
+                val useCrossfade = (crossfadeSeconds > 0 || automixEnabled)
+                if (prev != null && useCrossfade && prev.status == MediaPlayer.Status.PLAYING) {
                     outgoingPlayer = prev
-                    val steps = (crossfadeSeconds * 10).coerceIn(5, 60)
+                    val fadeSecs = crossfadeSeconds.coerceAtLeast(if (automixEnabled) 5 else 1)
+                    val steps = (fadeSecs * 10).coerceIn(5, 80)
                     val startVol = prev.volume
                     Thread {
                         for (i in 1..steps) {
                             Thread.sleep(80)
                             val frac = 1.0 - (i.toDouble() / steps)
+                            val t = SwaraDesktopAutomixEngine.computeTransition(frac.toFloat())
                             Platform.runLater {
-                                runCatching { outgoingPlayer?.volume = (startVol * frac).coerceAtLeast(0.0) }
+                                runCatching {
+                                    outgoingPlayer?.volume = (startVol * t.outgoingVolume).coerceAtLeast(0.0)
+                                    player?.volume = (effectiveVolume() * (1.0 - t.outgoingVolume.toDouble() + 0.15).coerceIn(0.0, 1.0))
+                                }
                             }
                         }
                         Platform.runLater {
                             runCatching {
+                                player?.volume = effectiveVolume()
                                 outgoingPlayer?.stop()
                                 outgoingPlayer?.dispose()
                                 outgoingPlayer = null
@@ -472,8 +559,12 @@ class DesktopAudioPlayer(
                 applyEqToPlayer(mp, currentEqBands)
                 mp.setOnReady {
                     if (seekMs > 0L) mp.seek(Duration.millis(seekMs.toDouble()))
-                    mp.play()
-                    onStateChanged(true, seekMs, media.duration.toMillis().toLong().coerceAtLeast(0L))
+                    if (!startPausedOnLoad) {
+                        mp.play()
+                        onStateChanged(true, seekMs, media.duration.toMillis().toLong().coerceAtLeast(0L))
+                    } else {
+                        onStateChanged(false, seekMs, media.duration.toMillis().toLong().coerceAtLeast(0L))
+                    }
                 }
                 mp.currentTimeProperty().addListener { _, _, newVal ->
                     val dur = mp.totalDuration?.toMillis()?.toLong()?.coerceAtLeast(0L) ?: 0L
@@ -518,7 +609,7 @@ class DesktopAudioPlayer(
 
     fun setEqualizer(bands: List<Float>) {
         currentEqBands = bands
-        Platform.runLater {
+        runOnFx {
             player?.let { applyEqToPlayer(it, bands) }
         }
     }
@@ -530,7 +621,7 @@ class DesktopAudioPlayer(
     fun setReplayGainEnabled(enabled: Boolean) {
         replayGainEnabled = enabled
         directLine?.let { applyLineVolume(it) }
-        Platform.runLater { player?.volume = effectiveVolume() }
+        runOnFx { player?.volume = effectiveVolume() }
     }
 
     fun setBitPerfectEnabled(enabled: Boolean) {
@@ -554,7 +645,7 @@ class DesktopAudioPlayer(
 
     fun setRate(rate: Double) {
         currentRate = rate.coerceIn(0.5, 2.0)
-        Platform.runLater {
+        runOnFx {
             player?.rate = currentRate
         }
     }
@@ -565,8 +656,8 @@ class DesktopAudioPlayer(
             onStateChanged(!directPaused, 0L, 0L)
             return
         }
-        Platform.runLater {
-            val mp = player ?: return@runLater
+        runOnFx {
+            val mp = player ?: return@runOnFx
             if (mp.status == MediaPlayer.Status.PLAYING) mp.pause() else mp.play()
         }
     }
@@ -576,7 +667,7 @@ class DesktopAudioPlayer(
             directPaused = true
             return
         }
-        Platform.runLater { player?.pause() }
+        runOnFx { player?.pause() }
     }
 
     fun resume() {
@@ -584,16 +675,50 @@ class DesktopAudioPlayer(
             directPaused = false
             return
         }
-        Platform.runLater { player?.play() }
+        runOnFx { player?.play() }
     }
 
     fun seekToMs(ms: Long) {
-        Platform.runLater { player?.seek(Duration.millis(ms.toDouble())) }
+        runOnFx { player?.seek(Duration.millis(ms.toDouble())) }
     }
 
     fun setVolume(vol: Double) {
         currentVolume = vol.coerceIn(0.0, 1.0)
         directLine?.let { applyLineVolume(it) }
-        Platform.runLater { player?.volume = effectiveVolume() }
+        runOnFx { player?.volume = effectiveVolume() }
+    }
+
+    @Volatile
+    private var spatial8dEnabled = false
+    private var spatialThread: Thread? = null
+
+    fun setSpatial8D(enabled: Boolean) {
+        spatial8dEnabled = enabled
+        spatialThread?.interrupt()
+        spatialThread = null
+        if (!enabled) {
+            runOnFx { player?.balance = 0.0 }
+            return
+        }
+        spatialThread = Thread {
+            var phase = 0.0
+            while (spatial8dEnabled && !Thread.currentThread().isInterrupted) {
+                val pan = kotlin.math.sin(phase) * 0.78
+                runOnFx { player?.balance = pan }
+                phase += 0.14
+                try {
+                    Thread.sleep(75L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+            runOnFx { player?.balance = 0.0 }
+        }.apply { isDaemon = true; start() }
+    }
+
+    fun setFadeMultiplier(multiplier: Double) {
+        fadeMultiplier = multiplier.coerceIn(0.0, 1.0)
+        directLine?.let { applyLineVolume(it) }
+        runOnFx { player?.volume = effectiveVolume() }
     }
 }

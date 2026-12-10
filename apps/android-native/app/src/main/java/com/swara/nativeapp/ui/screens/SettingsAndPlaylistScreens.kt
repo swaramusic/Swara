@@ -63,7 +63,8 @@ internal fun SettingsScreen(
     onOpenEq: () -> Unit,
     onOpenSoundStyle: () -> Unit,
     onOpenStorage: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    suppressBackHandler: Boolean = false
 ) {
     val themeMode = state.themeMode
     val audioQuality = state.audioQuality
@@ -239,21 +240,52 @@ internal fun SettingsScreen(
     var showColorPicker by remember { mutableStateOf(false) }
     var showBlocklistDialog by remember { mutableStateOf(false) }
     var showLogsDialog by remember { mutableStateOf(false) }
-    var expandedGroup by remember { mutableStateOf("") }
+    var activeSubPage by remember { mutableStateOf("") }
+
+    androidx.activity.compose.BackHandler(enabled = activeSubPage.isNotEmpty() && !suppressBackHandler) {
+        activeSubPage = ""
+    }
 
     val currentLangLabel = SUPPORTED_LANGUAGES.find { it.first == language }?.second ?: language
     val currentCountryLabel = SUPPORTED_COUNTRIES.find {
         it.first == country
     }?.let { "${it.first} \u2022 ${it.second}" } ?: country
+    val ltLabel = if (listenRoomCode != null) "${S.listenTogether}: ${listenStatus ?: listenRoomCode}" else S.listenTogether
+    val settingsCtx = androidx.compose.ui.platform.LocalContext.current
+    val currentVersion = remember(settingsCtx) {
+        runCatching {
+            settingsCtx.packageManager.getPackageInfo(settingsCtx.packageName, 0).versionName ?: "1.0.0"
+        }.getOrDefault("1.0.0")
+    }
+
+    val subPageTitle = when (activeSubPage) {
+        "appearance" -> S.appearanceMode
+        "audio" -> S.audioPlaybackTitle
+        "integrations" -> S.integrationsTitle
+        "region" -> "${S.language} & ${S.countryRegion}"
+        "backup" -> "Backup, Sync & Privacy"
+        else -> S.settingsTitle
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            S.settingsTitle,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextInk,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (activeSubPage.isEmpty()) 16.dp else 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (activeSubPage.isNotEmpty()) {
+                IconButton(onClick = { activeSubPage = "" }) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextInk)
+                }
+            }
+            Text(
+                subPageTitle,
+                fontSize = if (activeSubPage.isEmpty()) 26.sp else 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextInk
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -262,27 +294,71 @@ internal fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 1. Appearance (Theme, Accent, Dynamic Island) - flat Material 3 accordion, zero cards
-            SettingsGroupHeader(
-                icon = Icons.Default.Palette,
-                title = S.appearanceMode,
-                subtitle = "${themeMode.uppercase()} \u2022 ${BUILTIN_ACCENTS.find { it.id == accentId }?.name ?: S.customColor}",
-                expanded = expandedGroup == "appearance",
-                primaryColor = primaryColor,
-                onClick = { expandedGroup = if (expandedGroup == "appearance") "" else "appearance" }
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(
-                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                    )
-            ) {
-                if (expandedGroup == "appearance") {
-                    Column(
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+            if (activeSubPage.isEmpty()) {
+                SettingsGroupHeader(
+                    icon = Icons.Default.Palette,
+                    title = S.appearanceMode,
+                    subtitle = "${themeMode.uppercase()} \u2022 ${BUILTIN_ACCENTS.find { it.id == accentId }?.name ?: S.customColor}",
+                    expanded = false,
+                    primaryColor = primaryColor,
+                    onClick = { activeSubPage = "appearance" }
+                )
+                SettingsGroupHeader(
+                    icon = Icons.Default.GraphicEq,
+                    title = S.audioPlaybackTitle,
+                    subtitle = "${audioQuality.uppercase()} \u2022 ${S.soundStyleBtn} \u2022 ${S.eqBtn}",
+                    expanded = false,
+                    primaryColor = primaryColor,
+                    onClick = { activeSubPage = "audio" }
+                )
+                SettingsGroupHeader(
+                    icon = Icons.Default.Hub,
+                    title = S.integrationsTitle,
+                    subtitle = "MediaSession • $ltLabel",
+                    expanded = false,
+                    primaryColor = primaryColor,
+                    onClick = { activeSubPage = "integrations" }
+                )
+                SettingsGroupHeader(
+                    icon = Icons.Default.Language,
+                    title = "${S.language} & ${S.countryRegion}",
+                    subtitle = "$currentLangLabel \u2022 $currentCountryLabel",
+                    expanded = false,
+                    primaryColor = primaryColor,
+                    onClick = { activeSubPage = "region" }
+                )
+                SettingsGroupHeader(
+                    icon = Icons.Default.Storage,
+                    title = S.storageTitle,
+                    subtitle = S.storageSubtitle,
+                    expanded = false,
+                    primaryColor = primaryColor,
+                    onClick = onOpenStorage
+                )
+                SettingsGroupHeader(
+                    icon = Icons.Default.Backup,
+                    title = "Backup, Sync & Privacy",
+                    subtitle = "Export/Import JSON, QR Sync, Blocklist & Logs",
+                    expanded = false,
+                    primaryColor = primaryColor,
+                    onClick = { activeSubPage = "backup" }
+                )
+                SettingsGroupHeader(
+                    icon = Icons.Default.Info,
+                    title = S.aboutTitle,
+                    subtitle = S.aboutSubtitle.replace("1.0.0", currentVersion),
+                    expanded = false,
+                    primaryColor = primaryColor,
+                    onClick = onOpenAbout
+                )
+                Spacer(Modifier.height(196.dp))
+            }
+
+            if (activeSubPage == "appearance") {
+                Column(
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -609,30 +685,12 @@ internal fun SettingsScreen(
                         }
                     }
                 }
-            }
-            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
 
-            // 2. Audio & Playback
-            SettingsGroupHeader(
-                icon = Icons.Default.GraphicEq,
-                title = S.audioPlaybackTitle,
-                subtitle = "${audioQuality.uppercase()} \u2022 ${S.soundStyleBtn} \u2022 ${S.eqBtn}",
-                expanded = expandedGroup == "audio",
-                primaryColor = primaryColor,
-                onClick = { expandedGroup = if (expandedGroup == "audio") "" else "audio" }
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(
-                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                    )
-            ) {
-                if (expandedGroup == "audio") {
-                    Column(
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+            if (activeSubPage == "audio") {
+                Column(
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                         SettingsFlatRow(
                             Icons.Default.Tune,
                             S.soundStyleBtn,
@@ -1095,7 +1153,7 @@ internal fun SettingsScreen(
                                 )
                             )
                         }
-                        val (activeDevName, isUsbConnected) = remember(expandedGroup) {
+                        val (activeDevName, isUsbConnected) = remember(activeSubPage) {
                             com.swara.nativeapp.data.SwaraHiResAudio.describeActiveOutputDevice(
                                 context
                             )
@@ -1268,13 +1326,13 @@ internal fun SettingsScreen(
                                                     }
                                                 },
                                                 modifier = Modifier.fillMaxWidth()
-                                            ) { Text("Test Koneksi", color = primaryColor) }
+                                            ) { Text("Test Koneksi", color = TextInk) }
                                         }
                                         if (addonStatus != null) {
                                             Text(
                                                 addonStatus!!,
                                                 fontSize = 12.sp,
-                                                color = primaryColor
+                                                color = TextInk
                                             )
                                         }
                                         if (losslessModules.isNotEmpty()) {
@@ -1361,7 +1419,7 @@ internal fun SettingsScreen(
                                                 Text(
                                                     "+ Add as Source Module",
                                                     fontSize = 12.sp,
-                                                    color = primaryColor
+                                                    color = TextInk
                                                 )
                                             }
                                         }
@@ -1371,7 +1429,7 @@ internal fun SettingsScreen(
                                     TextButton(onClick = {
                                         onSaveLosslessModuleUrl(addonDraft)
                                         showSourcesDialog = false
-                                    }) { Text("Simpan", color = primaryColor) }
+                                    }) { Text("Simpan", color = TextInk) }
                                 },
                                 dismissButton = {
                                     TextButton(onClick = { showSourcesDialog = false }) {
@@ -1413,7 +1471,7 @@ internal fun SettingsScreen(
                                 )
                             )
                         }
-                        val (spatialActive, spatialSub) = remember(expandedGroup) {
+                        val (spatialActive, spatialSub) = remember(activeSubPage) {
                             com.swara.nativeapp.data.SwaraHiResAudio.describeSpatialAudioStatus(
                                 context
                             )
@@ -1566,31 +1624,12 @@ internal fun SettingsScreen(
                         }
                     }
                 }
-            }
-            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
 
-            // 3. Integrations (Discord Soon, ListenBrainz, Last.fm, Listen Together)
-            val ltLabel = if (listenRoomCode != null) "${S.listenTogether}: ${listenStatus ?: listenRoomCode}" else S.listenTogether
-            SettingsGroupHeader(
-                icon = Icons.Default.Hub,
-                title = S.integrationsTitle,
-                subtitle = "MediaSession • $ltLabel",
-                expanded = expandedGroup == "integrations",
-                primaryColor = primaryColor,
-                onClick = { expandedGroup = if (expandedGroup == "integrations") "" else "integrations" }
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(
-                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                    )
-            ) {
-                if (expandedGroup == "integrations") {
-                    Column(
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
+            if (activeSubPage == "integrations") {
+                Column(
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1623,7 +1662,7 @@ internal fun SettingsScreen(
                                     "Aktif",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = primaryColor,
+                                    color = TextInk,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -1636,155 +1675,103 @@ internal fun SettingsScreen(
                         )
                     }
                 }
-            }
-            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
 
-            // 4. Language & Region
-            SettingsGroupHeader(
-                icon = Icons.Default.Language,
-                title = "${S.language} & ${S.countryRegion}",
-                subtitle = "$currentLangLabel \u2022 $currentCountryLabel",
-                expanded = expandedGroup == "region",
-                primaryColor = primaryColor,
-                onClick = { expandedGroup = if (expandedGroup == "region") "" else "region" }
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(
-                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                    )
-            ) {
-                if (expandedGroup == "region") {
-                    Column(
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Surface(
-                                color = TextInk.copy(alpha = 0.06f),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().clip(
-                                    RoundedCornerShape(12.dp)
-                                ).clickable { langExpanded = true }
+            if (activeSubPage == "region") {
+                Column(
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(S.language, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextInk)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = TextInk.copy(alpha = 0.06f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { langExpanded = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(
-                                        horizontal = 14.dp,
-                                        vertical = 12.dp
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "${S.language}: $currentLangLabel",
-                                        fontSize = 14.sp,
-                                        color = TextInk,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Icon(
-                                        Icons.Default.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = TextInk
-                                    )
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = langExpanded,
-                                onDismissRequest = {
-                                    langExpanded = false
-                                },
-                                containerColor = CardDark,
-                                modifier = Modifier.heightIn(
-                                    max = 320.dp
+                                Text(
+                                    currentLangLabel,
+                                    fontSize = 14.sp,
+                                    color = TextInk,
+                                    modifier = Modifier.weight(1f)
                                 )
-                            ) {
-                                SUPPORTED_LANGUAGES.forEach { (code, label) ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                label,
-                                                fontWeight = if (code == language) FontWeight.Bold else FontWeight.Normal,
-                                                color = TextInk
-                                            )
-                                        },
-                                        onClick = {
-                                            langExpanded = false
-                                            onSelectLanguage(code)
-                                        }
-                                    )
-                                }
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextInk)
                             }
                         }
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Surface(
-                                color = TextInk.copy(alpha = 0.06f),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().clip(
-                                    RoundedCornerShape(12.dp)
-                                ).clickable {
-                                    countryExpanded = true
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(
-                                        horizontal = 14.dp,
-                                        vertical = 12.dp
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "${S.countryRegion}: $currentCountryLabel",
-                                        fontSize = 14.sp,
-                                        color = TextInk,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Icon(
-                                        Icons.Default.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = TextInk
-                                    )
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = countryExpanded,
-                                onDismissRequest = {
-                                    countryExpanded = false
-                                },
-                                containerColor = CardDark,
-                                modifier = Modifier.heightIn(
-                                    max = 320.dp
+                        DropdownMenu(
+                            expanded = langExpanded,
+                            onDismissRequest = { langExpanded = false },
+                            containerColor = CardDark,
+                            modifier = Modifier.heightIn(max = 320.dp)
+                        ) {
+                            SUPPORTED_LANGUAGES.forEach { (code, label) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            label,
+                                            fontWeight = if (code == language) FontWeight.Bold else FontWeight.Normal,
+                                            color = TextInk
+                                        )
+                                    },
+                                    onClick = {
+                                        langExpanded = false
+                                        onSelectLanguage(code)
+                                    }
                                 )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(S.countryRegion, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextInk)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = TextInk.copy(alpha = 0.06f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { countryExpanded = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                SUPPORTED_COUNTRIES.forEach { (code, label) ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                "$code \u2022 $label",
-                                                fontWeight = if (code == country) FontWeight.Bold else FontWeight.Normal,
-                                                color = TextInk
-                                            )
-                                        },
-                                        onClick = {
-                                            countryExpanded = false
-                                            onSelectCountry(code)
-                                        }
-                                    )
-                                }
+                                Text(
+                                    currentCountryLabel,
+                                    fontSize = 14.sp,
+                                    color = TextInk,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextInk)
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = countryExpanded,
+                            onDismissRequest = { countryExpanded = false },
+                            containerColor = CardDark,
+                            modifier = Modifier.heightIn(max = 320.dp)
+                        ) {
+                            SUPPORTED_COUNTRIES.forEach { (code, label) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "$code \u2022 $label",
+                                            fontWeight = if (code == country) FontWeight.Bold else FontWeight.Normal,
+                                            color = TextInk
+                                        )
+                                    },
+                                    onClick = {
+                                        countryExpanded = false
+                                        onSelectCountry(code)
+                                    }
+                                )
                             }
                         }
                     }
                 }
             }
-            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-            SettingsGroupHeader(
-                icon = Icons.Default.Storage,
-                title = S.storageTitle,
-                subtitle = S.storageSubtitle,
-                expanded = false,
-                primaryColor = primaryColor,
-                onClick = onOpenStorage
-            )
-            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+
+            if (activeSubPage == "backup") {
             var backupMessage by remember { mutableStateOf<String?>(null) }
             val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
@@ -1982,7 +1969,7 @@ internal fun SettingsScreen(
                                     )
                                     TextButton(
                                         onClick = { onUnblockArtist(art) }
-                                    ) { Text("Unblock", color = primaryColor) }
+                                    ) { Text("Unblock", color = TextInk) }
                                 }
                             }
                             excludedTrackIds.forEach { tid ->
@@ -1998,7 +1985,7 @@ internal fun SettingsScreen(
                                     )
                                     TextButton(
                                         onClick = { onUnblockTrack(tid) }
-                                    ) { Text("Unblock", color = primaryColor) }
+                                    ) { Text("Unblock", color = TextInk) }
                                 }
                             }
                         }
@@ -2043,21 +2030,7 @@ internal fun SettingsScreen(
                     }
                 )
             }
-            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-            val settingsCtx = androidx.compose.ui.platform.LocalContext.current
-            val currentVersion = remember(settingsCtx) {
-                runCatching {
-                    settingsCtx.packageManager.getPackageInfo(settingsCtx.packageName, 0).versionName ?: "1.0.0"
-                }.getOrDefault("1.0.0")
             }
-            SettingsGroupHeader(
-                icon = Icons.Default.Info,
-                title = S.aboutTitle,
-                subtitle = S.aboutSubtitle.replace("1.0.0", currentVersion),
-                expanded = false,
-                primaryColor = primaryColor,
-                onClick = onOpenAbout
-            )
             Spacer(Modifier.height(196.dp))
         }
     }
@@ -4069,10 +4042,9 @@ internal fun SettingsGroupHeader(
                 )
             }
             Icon(
-                Icons.Default.ExpandMore,
+                Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = TextInk.copy(alpha = 0.65f),
-                modifier = Modifier.graphicsLayer { rotationZ = rot }
+                tint = TextInk.copy(alpha = 0.65f)
             )
         }
     }
@@ -4182,7 +4154,7 @@ internal fun DiscordSettingsOverlay(
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
     val openDiscordWeb: () -> Unit = {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.com/login")))
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.com/login"))) }
     }
 
     val openDiscordApp: () -> Unit = {

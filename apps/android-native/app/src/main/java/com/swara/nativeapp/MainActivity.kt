@@ -237,8 +237,51 @@ internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
     }
 
     MaterialTheme(colorScheme = scheme) {
+        val rootState by vm.ui.collectAsState()
+        val rootCtx = androidx.compose.ui.platform.LocalContext.current
         Box(modifier = Modifier.fillMaxSize()) {
             SwaraNativeApp(vm = vm, primaryColor = primaryColor, glowColor = glowColor)
+            val upd = rootState.availableUpdate
+            if (!showSplash && upd != null) {
+                Surface(
+                    color = CardDark.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(18.dp),
+                    shadowElevation = 10.dp,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = primaryColor, modifier = Modifier.size(20.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Update v${upd.version} tersedia", color = TextInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Klik Update untuk pasang langsung", color = TextInk.copy(alpha = 0.7f), fontSize = 11.sp)
+                        }
+                        Surface(
+                            color = primaryColor,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { vm.installAvailableUpdate(rootCtx) }
+                        ) {
+                            Text(
+                                rootState.updateDownloadPct?.let { "$it%" } ?: "Update",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                        IconButton(onClick = { vm.dismissAvailableUpdate() }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextInk.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
             AnimatedVisibility(
                 visible = showSplash,
                 exit = fadeOut(animationSpec = tween(550))
@@ -658,7 +701,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
     ) { uris -> vm.importDeviceAudio(uris) }
 
     // Intercept system Back button so it closes overlays/tabs instead of exiting the app
-    val hasOpenOverlay = showSongMenuSheet || showEqSheet || showSoundStyleSheet ||
+    val hasOpenOverlay = ambientMode || showSongMenuSheet || showEqSheet || showSoundStyleSheet ||
         showIdentifySheet || showListenSheet || showHistorySheet || showFriendsStats ||
         showDiscordSheet || showAboutSheet || showStorageSheet || showRecapSheet || showFullscreen || openedUserPlaylist != null ||
         playlistPickerTrack != null || showCreatePlaylistDialog || showImportPlaylistDialog ||
@@ -666,6 +709,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
 
     BackHandler(enabled = hasOpenOverlay || activeTab != NavTab.HOME) {
         when {
+            ambientMode -> ambientMode = false
             showSongMenuSheet -> showSongMenuSheet = false
             showEqSheet -> showEqSheet = false
             showSoundStyleSheet -> showSoundStyleSheet = false
@@ -1140,6 +1184,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 state = state,
                                 vm = vm,
                                 primaryColor = primaryColor,
+                                suppressBackHandler = hasOpenOverlay,
                                 onOpenDiscord = { showDiscordSheet = true },
                                 onOpenListenTogether = { showListenSheet = true },
                                 onOpenEq = { showEqSheet = true },
@@ -1786,7 +1831,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                     "${cur.title} - ${cur.artist}\nhttps://music.youtube.com/watch?v=${cur.id}"
                                 )
                             }
-                            ctx.startActivity(Intent.createChooser(send, "Bagikan Lagu"))
+                            runCatching { ctx.startActivity(Intent.createChooser(send, "Bagikan Lagu")) }
                             showSongMenuSheet = false
                         },
                         onViewArtist = {
@@ -2515,7 +2560,7 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Pilih File .m3u / .csv", color = primaryColor)
+                                Text("Pilih File .m3u / .csv", color = TextInk)
                             }
                             if (state.isImportingPlaylist) {
                                 LinearProgressIndicator(

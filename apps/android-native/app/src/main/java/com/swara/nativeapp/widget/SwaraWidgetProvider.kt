@@ -375,15 +375,13 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             }
 
             val playlists = runCatching {
-                val raw = context.getSharedPreferences("swara_native_prefs", Context.MODE_PRIVATE)
-                    .getString("playlists", "[]") ?: "[]"
-                val arr = org.json.JSONArray(raw)
-                (0 until minOf(arr.length(), 3)).mapNotNull { i ->
-                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                    val name = o.optString("name", "").trim()
-                    val count = o.optJSONArray("tracks")?.length() ?: 0
-                    if (name.isBlank()) null else "• $name ($count)"
-                }
+                val legacy = context.getSharedPreferences("swara_native_prefs", Context.MODE_PRIVATE)
+                com.swara.nativeapp.data.SwaraDatabaseHelper(context).loadPlaylists(legacy)
+                    .take(3)
+                    .mapNotNull { pl ->
+                        val name = pl.name.trim()
+                        if (name.isBlank()) null else "• $name (${pl.tracks.size})"
+                    }
             }.getOrDefault(emptyList())
 
             val openLibIntent = PendingIntent.getActivity(

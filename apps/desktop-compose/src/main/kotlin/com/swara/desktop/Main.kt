@@ -9,6 +9,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.*
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -58,21 +61,37 @@ import androidx.compose.ui.res.useResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.zIndex
+import coil3.compose.AsyncImage as Coil3AsyncImage
+import com.materialkolor.rememberDynamicColorScheme
 import com.swara.core.domain.ScrobbleEntry
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
+import io.github.alexzhirkevich.compottie.Compottie
+import io.github.alexzhirkevich.compottie.LottieCompositionSpec
+import io.github.alexzhirkevich.compottie.animateLottieCompositionAsState
+import io.github.alexzhirkevich.compottie.rememberLottieComposition
+import io.github.alexzhirkevich.compottie.rememberLottiePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
 import org.jetbrains.skia.Image as SkiaImage
 import java.awt.FileDialog
 import java.awt.Frame
@@ -83,17 +102,67 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 // Exact Swara Android Accent Presets (Track.kt)
-private data class DesktopAccent(val id: String, val name: String, val primary: Color, val glow: Color)
+internal data class DesktopAccent(val id: String, val name: String, val primary: Color, val glow: Color)
 
-private val BUILTIN_ACCENTS = listOf(
-    DesktopAccent("cobalt", "Electric Cobalt", Color(0xFF2563EB), Color(0xFF101C36)),
-    DesktopAccent("sakura", "Sakura Neon", Color(0xFFFF3B6B), Color(0xFF2B1324)),
-    DesktopAccent("matcha", "Matcha Mint", Color(0xFF10B981), Color(0xFF0E2620)),
-    DesktopAccent("tangerine", "Sunset Amber", Color(0xFFF97316), Color(0xFF2B180E)),
+internal val BUILTIN_ACCENTS = listOf(
+    DesktopAccent("cobalt", "Cobalt", Color(0xFF2563EB), Color(0xFF102042)),
+    DesktopAccent("violet", "Iris Violet", Color(0xFF7C3AED), Color(0xFF231342)),
+    DesktopAccent("sakura", "Sakura", Color(0xFFE11D48), Color(0xFF311120)),
+    DesktopAccent("matcha", "Emerald", Color(0xFF059669), Color(0xFF0D2820)),
+    DesktopAccent("tangerine", "Amber", Color(0xFFEA580C), Color(0xFF2E170B)),
 )
 
-private val SUPPORTED_REGIONS = listOf("ID" to "Indonesia", "US" to "United States", "GB" to "United Kingdom", "JP" to "Japan", "KR" to "South Korea", "MY" to "Malaysia", "SG" to "Singapore")
-private val SUPPORTED_LANGUAGES = listOf("en" to "English", "id" to "Indonesia", "ja" to "日本語", "ko" to "한국어", "ms" to "Melayu")
+internal val SUPPORTED_REGIONS = listOf(
+    "ID" to "Indonesia",
+    "US" to "United States",
+    "GB" to "United Kingdom",
+    "JP" to "Japan",
+    "KR" to "South Korea",
+    "MY" to "Malaysia",
+    "SG" to "Singapore",
+    "PH" to "Philippines",
+    "TH" to "Thailand",
+    "VN" to "Vietnam",
+    "AU" to "Australia",
+    "NZ" to "New Zealand",
+    "CA" to "Canada",
+    "DE" to "Germany",
+    "FR" to "France",
+    "NL" to "Netherlands",
+    "IT" to "Italy",
+    "ES" to "Spain",
+    "PT" to "Portugal",
+    "PL" to "Poland",
+    "SE" to "Sweden",
+    "TR" to "Turkey",
+    "RU" to "Russia",
+    "IN" to "India",
+    "AE" to "UAE",
+    "SA" to "Saudi Arabia",
+    "BR" to "Brazil",
+    "MX" to "Mexico",
+    "AR" to "Argentina",
+    "CL" to "Chile",
+    "CO" to "Colombia",
+    "ZA" to "South Africa",
+)
+internal val SUPPORTED_LANGUAGES = listOf(
+    "en" to "English",
+    "id" to "Indonesia",
+    "ja" to "日本語",
+    "ko" to "한국어",
+    "zh" to "中文",
+    "es" to "Español",
+    "fr" to "Français",
+    "de" to "Deutsch",
+    "pt" to "Português",
+    "ar" to "العربية",
+    "hi" to "हिन्दी",
+    "th" to "ไทย",
+    "vi" to "Tiếng Việt",
+    "ms" to "Melayu",
+    "tl" to "Tagalog",
+)
 
 private val artworkCache = ConcurrentHashMap<String, ImageBitmap>()
 private val artworkHttp = OkHttpClient.Builder()
@@ -142,7 +211,7 @@ fun rememberArtwork(url: String, fallbackVideoId: String = ""): ImageBitmap? {
 }
 
 private enum class NavTab {
-    HOME, SEARCH, LIBRARY, HISTORY, DOWNLOADS, PLAYLIST, CONNECT, STATS, SETTINGS
+    HOME, EXPLORE, SEARCH, LIBRARY, HISTORY, DOWNLOADS, PLAYLIST, CONNECT, STATS, SETTINGS
 }
 
 private fun formatMs(ms: Long): String {
@@ -159,10 +228,27 @@ class DynamicIslandState {
     var isBuffering by mutableStateOf(false)
     var posMs by mutableStateOf(0L)
     var durationMs by mutableStateOf(0L)
+    var shuffleEnabled by mutableStateOf(false)
+    var repeatMode by mutableStateOf(0)
     var primaryColor by mutableStateOf(Color(0xFF2563EB))
+    var appBgColor by mutableStateOf(Color(0xFF0B111E))
+    var theme by mutableStateOf("artwork")
+    var shape by mutableStateOf("square")
+    var sizeMode by mutableStateOf("medium")
+    var opacity by mutableStateOf(1.0f)
+    var showArtist by mutableStateOf(true)
+    var showLyrics by mutableStateOf(true)
+    var showHeart by mutableStateOf(true)
+    var showProgress by mutableStateOf(true)
+    var showEqualizer by mutableStateOf(true)
+    var liveLyricText by mutableStateOf("")
+    var isLiked by mutableStateOf(false)
     var onTogglePlay: () -> Unit = {}
     var onPrev: () -> Unit = {}
     var onNext: () -> Unit = {}
+    var onToggleShuffle: () -> Unit = {}
+    var onToggleRepeat: () -> Unit = {}
+    var onToggleLike: () -> Unit = {}
 }
 
 fun main() = application {
@@ -189,11 +275,15 @@ fun main() = application {
         )
     }
 
+    var windowTitle by remember { mutableStateOf("Swara") }
+    var windowAlwaysOnTop by remember { mutableStateOf(DesktopStorage.load().alwaysOnTop) }
+
     Window(
         onCloseRequest = ::exitApplication,
-        title = "Swara",
+        title = windowTitle,
         icon = windowIcon,
         undecorated = true,
+        alwaysOnTop = windowAlwaysOnTop,
         state = windowState,
     ) {
         var isCustomMaximized by remember { mutableStateOf(true) }
@@ -225,6 +315,10 @@ fun main() = application {
         SwaraDesktopApp(
             isMaximized = isCustomMaximized,
             islandState = islandState,
+            onWindowMetaChange = { title, onTop ->
+                windowTitle = title
+                windowAlwaysOnTop = onTop
+            },
             onMinimize = { windowState.isMinimized = true },
             onToggleMaximize = ::toggleMaximize,
             onClose = ::exitApplication,
@@ -236,9 +330,19 @@ fun main() = application {
 
     if (islandState.enabled && islandState.track != null) {
         var expanded by remember { mutableStateOf(false) }
-        val pillWidth by animateDpAsState(if (expanded) 344.dp else 232.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-        val pillHeight by animateDpAsState(if (expanded) 92.dp else 40.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-        val islandWindowState = rememberWindowState(width = 360.dp, height = 108.dp)
+        val baseW = when (islandState.sizeMode) {
+            "small" -> 276.dp
+            "large" -> 356.dp
+            else -> 316.dp
+        }
+        val baseH = when (islandState.sizeMode) {
+            "small" -> 110.dp
+            "large" -> 136.dp
+            else -> 122.dp
+        }
+        val pillWidth by animateDpAsState(if (expanded) baseW else 242.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        val pillHeight by animateDpAsState(if (expanded) baseH else 40.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        val islandWindowState = rememberWindowState(width = 376.dp, height = 152.dp)
 
         Window(
             onCloseRequest = { islandState.enabled = false },
@@ -252,20 +356,42 @@ fun main() = application {
         ) {
             LaunchedEffect(islandState.enabled, islandState.track?.id) {
                 val maxBounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-                window.setLocation(maxBounds.x + (maxBounds.width - 360) / 2, maxBounds.y + 8)
+                window.setLocation(maxBounds.x + (maxBounds.width - 376) / 2, maxBounds.y + 8)
                 window.isAlwaysOnTop = true
                 window.toFront()
             }
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 val tr = islandState.track ?: return@Box
-                val bmp = rememberArtwork(tr.artworkUrl)
+                val bmp = rememberArtwork(tr.artworkUrl, tr.id)
+                val islandAccent = remember(tr.id, bmp, islandState.primaryColor) { extractArtworkAccent(bmp) ?: islandState.primaryColor }
+                val islandLight = islandState.theme == "light"
+                val islandBg = when (islandState.theme) {
+                    "light" -> Color(0xFFF6F8FC)
+                    "app" -> islandState.appBgColor
+                    "artwork" -> Color(
+                        red = (islandAccent.red * 0.24f).coerceIn(0.04f, 0.22f),
+                        green = (islandAccent.green * 0.24f).coerceIn(0.04f, 0.22f),
+                        blue = (islandAccent.blue * 0.30f).coerceIn(0.06f, 0.28f),
+                        alpha = 1f
+                    )
+                    else -> Color(0xFF0A0E17)
+                }
+                val islandInk = if (islandLight) Color(0xFF0F172A) else Color.White
+                var wavePhase by remember { mutableStateOf(0f) }
+                LaunchedEffect(islandState.isPlaying) {
+                    while (islandState.isPlaying) {
+                        wavePhase = (wavePhase + 0.22f) % (2f * kotlin.math.PI.toFloat())
+                        delay(40L)
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(if (expanded) 22.dp else 999.dp),
-                    color = Color(0xFF0A0E17),
+                    color = islandBg,
                     shadowElevation = 12.dp,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, islandInk.copy(alpha = 0.16f)),
                     modifier = Modifier
                         .size(pillWidth, pillHeight)
+                        .graphicsLayer { alpha = islandState.opacity.coerceIn(0.4f, 1f) }
                         .clickable { expanded = !expanded }
                 ) {
                     if (!expanded) {
@@ -302,40 +428,111 @@ fun main() = application {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF152033))) {
+                                val artShape = if (islandState.shape == "circle" || islandState.shape == "vinyl") CircleShape else RoundedCornerShape(10.dp)
+                                val vinylAngle = if (islandState.shape == "vinyl" && islandState.isPlaying) (wavePhase * 18f) % 360f else 0f
+                                Box(Modifier.size(38.dp).clip(artShape).graphicsLayer { rotationZ = vinylAngle }.background(Color(0xFF152033))) {
                                     if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    CenteredText(tr.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    CenteredText(tr.artist, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, maxLines = 1)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        CenteredText(tr.title, color = islandInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                                        if (islandState.isPlaying && islandState.showEqualizer) {
+                                            AnimatedEqualizerBars(islandState.primaryColor)
+                                        }
+                                    }
+                                    if (islandState.showLyrics && islandState.liveLyricText.isNotBlank()) {
+                                        CenteredText(islandState.liveLyricText, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                                    } else if (islandState.showArtist) {
+                                        CenteredText(tr.artist, color = islandInk.copy(alpha = 0.65f), fontSize = 11.sp, maxLines = 1)
+                                    }
+                                }
+                                if (islandState.showHeart) {
+                                    IconButton(onClick = { islandState.onToggleLike() }, modifier = Modifier.size(22.dp)) {
+                                        Icon(
+                                            if (islandState.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                            null,
+                                            tint = if (islandState.isLiked) Color(0xFFFF3B6B) else islandInk.copy(alpha = 0.6f),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { islandState.enabled = false }, modifier = Modifier.size(22.dp)) {
+                                    Icon(Icons.Rounded.Close, null, tint = islandInk.copy(alpha = 0.6f), modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                IconButton(onClick = { islandState.onToggleShuffle() }, modifier = Modifier.size(26.dp)) {
+                                    Icon(
+                                        Icons.Rounded.Shuffle,
+                                        "Shuffle",
+                                        tint = if (islandState.shuffleEnabled) islandState.primaryColor else islandInk.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                                 IconButton(onClick = { islandState.onPrev() }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.SkipPrevious, null, tint = islandInk, modifier = Modifier.size(20.dp))
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .size(30.dp)
+                                        .size(32.dp)
                                         .clip(CircleShape)
                                         .background(islandState.primaryColor)
                                         .clickable { islandState.onTogglePlay() },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(if (islandState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                    Icon(if (islandState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = { islandState.onNext() }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.SkipNext, null, tint = islandInk, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = { islandState.enabled = false }, modifier = Modifier.size(24.dp)) {
-                                    Icon(Icons.Rounded.Close, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(14.dp))
+                                IconButton(onClick = { islandState.onToggleRepeat() }, modifier = Modifier.size(26.dp)) {
+                                    Icon(
+                                        if (islandState.repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                        "Repeat",
+                                        tint = if (islandState.repeatMode > 0) islandState.primaryColor else islandInk.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
-                            val frac = if (islandState.durationMs > 0L) (islandState.posMs.toFloat() / islandState.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                            LinearProgressIndicator(
-                                progress = { frac },
-                                modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
-                                color = islandState.primaryColor,
-                                trackColor = Color.White.copy(alpha = 0.14f)
-                            )
+                            if (islandState.showProgress) {
+                                val rawFrac = if (islandState.durationMs > 0L) (islandState.posMs.toFloat() / islandState.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                                val smoothFrac by animateFloatAsState(rawFrac, tween(180))
+                                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().height(10.dp)) {
+                                    val w = size.width
+                                    val midY = size.height * 0.5f
+                                    val activeW = (w * smoothFrac).coerceIn(0f, w)
+                                    drawLine(
+                                        color = islandInk.copy(alpha = 0.16f),
+                                        start = androidx.compose.ui.geometry.Offset(0f, midY),
+                                        end = androidx.compose.ui.geometry.Offset(w, midY),
+                                        strokeWidth = 3.dp.toPx(),
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    )
+                                    if (activeW > 0.5f) {
+                                        drawLine(
+                                            color = islandState.primaryColor,
+                                            start = androidx.compose.ui.geometry.Offset(0f, midY),
+                                            end = androidx.compose.ui.geometry.Offset(activeW, midY),
+                                            strokeWidth = 3.dp.toPx(),
+                                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                        )
+                                        drawCircle(
+                                            color = islandState.primaryColor.copy(alpha = 0.28f),
+                                            radius = 6.dp.toPx(),
+                                            center = androidx.compose.ui.geometry.Offset(activeW, midY)
+                                        )
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = 3.2.dp.toPx(),
+                                            center = androidx.compose.ui.geometry.Offset(activeW, midY)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -348,6 +545,7 @@ fun main() = application {
 private fun SwaraDesktopApp(
     isMaximized: Boolean,
     islandState: DynamicIslandState,
+    onWindowMetaChange: (title: String, alwaysOnTop: Boolean) -> Unit = { _, _ -> },
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
     onClose: () -> Unit,
@@ -358,6 +556,10 @@ private fun SwaraDesktopApp(
     val initial = remember { DesktopStorage.load() }
 
     // Theme & Settings (Persisted)
+    var extraPrefs by remember { mutableStateOf(initial) }
+    var updateStatusText by remember { mutableStateOf("Swara Desktop 1.0.0 (Latest release)") }
+    var availableUpdate by remember { mutableStateOf<DesktopUpdateInfo?>(null) }
+    var updateDownloadPct by remember { mutableStateOf<Int?>(null) }
     var themeMode by remember { mutableStateOf(initial.themeMode) }
     var accentId by remember { mutableStateOf(initial.accentId) }
     var audioQuality by remember { mutableStateOf(initial.audioQuality) }
@@ -367,59 +569,107 @@ private fun SwaraDesktopApp(
     var showSidebar by remember { mutableStateOf(false) }
 
     val activeAccent = BUILTIN_ACCENTS.find { it.id == accentId } ?: BUILTIN_ACCENTS.first()
-    val isLight = themeMode == "light"
+    val systemIsLight = remember(themeMode) {
+        if (themeMode != "auto") false
+        else runCatching {
+            val proc = ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme")
+                .redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText()
+            proc.waitFor()
+            out.contains("0x1")
+        }.getOrDefault(false)
+    }
+    val effectiveTheme = if (themeMode == "auto") (if (systemIsLight) "light" else "dark") else themeMode
+    val isLight = effectiveTheme == "light"
 
     val discordRpc = remember { SwaraDiscordRpc() }
-    var discordRpcEnabled by remember { mutableStateOf(true) }
-    var crossfadeSec by remember { mutableStateOf(0) }
-    var replayGainEnabled by remember { mutableStateOf(false) }
-    var dynamicArtColorEnabled by remember { mutableStateOf(true) }
+    var discordRpcEnabled by remember { mutableStateOf(initial.discordRpcEnabled) }
+    var crossfadeSec by remember { mutableStateOf(initial.crossfadeSec) }
+    var replayGainEnabled by remember { mutableStateOf(initial.replayGainEnabled) }
+    var dynamicArtColorEnabled by remember { mutableStateOf(initial.dynamicArtColorEnabled) }
     var listenBrainzToken by remember { mutableStateOf(SwaraCredentialVault.loadAll()["listenbrainz_token"].orEmpty()) }
-    var hideExplicit by remember { mutableStateOf(false) }
-    var hideAiTracks by remember { mutableStateOf(false) }
+    var hideExplicit by remember { mutableStateOf(initial.hideExplicit) }
+    var hideAiTracks by remember { mutableStateOf(initial.hideAiTracks) }
     var isMuted by remember { mutableStateOf(false) }
-    var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var searchSuggestions by remember { mutableStateOf(initial.searchHistory) }
+    var searchTrackSuggestions by remember { mutableStateOf<List<DesktopTrack>>(emptyList()) }
     var showSuggestions by remember { mutableStateOf(false) }
+    var lastSubmittedQuery by remember { mutableStateOf("") }
     val searchFocusRequester = remember { FocusRequester() }
     var audioOutputDevices by remember { mutableStateOf(listOf("System Default")) }
     var selectedAudioDevice by remember { mutableStateOf("System Default") }
     var sourceModules by remember { mutableStateOf(SwaraSourceModules.load()) }
-    var bitPerfectEnabled by remember { mutableStateOf(true) }
-    var skipSilenceEnabled by remember { mutableStateOf(false) }
+    var webDavConfig by remember { mutableStateOf(SwaraWebDavSource.loadConfig()) }
+    var dlnaDevices by remember { mutableStateOf<List<DesktopDlnaDevice>>(emptyList()) }
+    var automixEnabled by remember { mutableStateOf(initial.automixEnabled) }
+    var bitPerfectEnabled by remember { mutableStateOf(initial.bitPerfectEnabled) }
+    var skipSilenceEnabled by remember { mutableStateOf(initial.skipSilenceEnabled) }
     var stopAfterThisTrack by remember { mutableStateOf(false) }
     var showPipelineStatsDialog by remember { mutableStateOf(false) }
+    var showDlnaDialog by remember { mutableStateOf(false) }
+    var showIdentifyDialog by remember { mutableStateOf(false) }
+    var searchFilter by remember { mutableStateOf("All") }
+    var reverbPct by remember { mutableStateOf(initial.reverbPct) }
+    var soundStyle by remember { mutableStateOf(initial.soundStyle) }
+    var playbackRate by remember { mutableStateOf(initial.playbackSpeed) }
     var pipelineStats by remember { mutableStateOf(AudioPipelineStats()) }
 
     val bgColor by animateColorAsState(
-        targetValue = when (themeMode) {
-            "light" -> Color(0xFFF2F1E8)
+        targetValue = when (effectiveTheme) {
+            "light" -> Color(0xFFF6F8FC)
             "amoled" -> Color(0xFF000000)
-            else -> Color(0xFF0D1524)
+            else -> Color(0xFF0B111E)
         },
         animationSpec = spring(stiffness = Spring.StiffnessLow)
     )
     val chromeColor by animateColorAsState(
-        targetValue = when (themeMode) {
-            "light" -> Color(0xFFE7E5DA)
-            "amoled" -> Color(0xFF060910)
-            else -> Color(0xFF09101C)
+        targetValue = when (effectiveTheme) {
+            "light" -> Color(0xFFEDF2F8)
+            "amoled" -> Color(0xFF05070B)
+            else -> Color(0xFF080D17)
         },
         animationSpec = spring(stiffness = Spring.StiffnessLow)
     )
     val cardColor by animateColorAsState(
-        targetValue = when (themeMode) {
+        targetValue = when (effectiveTheme) {
             "light" -> Color(0xFFFFFFFF)
-            "amoled" -> Color(0xFF0D1524)
-            else -> Color(0xFF152033)
+            "amoled" -> Color(0xFF11151E)
+            else -> Color(0xFF141D2F)
         },
         animationSpec = spring(stiffness = Spring.StiffnessLow)
     )
+    val targetInk = if (extraPrefs.customInkArgb != 0L) Color(extraPrefs.customInkArgb.toInt())
+        else if (isLight) Color(0xFF0F172A) else Color(0xFFF1F5F9)
     val inkColor by animateColorAsState(
-        targetValue = if (isLight) Color(0xFF0D1524) else Color(0xFFF2F1E8),
+        targetValue = targetInk,
         animationSpec = spring(stiffness = Spring.StiffnessLow)
     )
-    val primaryColor by animateColorAsState(activeAccent.primary, spring(stiffness = Spring.StiffnessLow))
-    val glowColor by animateColorAsState(activeAccent.glow, spring(stiffness = Spring.StiffnessLow))
+    val resolvedPrimary = if (extraPrefs.customAccentArgb != 0L) {
+        Color(extraPrefs.customAccentArgb.toInt())
+    } else {
+        activeAccent.primary
+    }
+    val styledPrimary = if (extraPrefs.customAccentArgb != 0L) {
+        resolvedPrimary
+    } else when (extraPrefs.paletteStyle) {
+        "mono" -> Color(0xFF64748B)
+        "vibrant" -> resolvedPrimary.copy(
+            red = (resolvedPrimary.red * 1.08f).coerceIn(0f, 1f),
+            green = (resolvedPrimary.green * 1.08f).coerceIn(0f, 1f),
+            blue = (resolvedPrimary.blue * 1.08f).coerceIn(0f, 1f),
+        )
+        "expressive" -> Color(
+            red = (resolvedPrimary.red * 0.94f).coerceIn(0f, 1f),
+            green = (resolvedPrimary.green * 0.94f).coerceIn(0f, 1f),
+            blue = (resolvedPrimary.blue * 1.08f).coerceIn(0f, 1f),
+        )
+        else -> resolvedPrimary
+    }
+    val primaryColor by animateColorAsState(styledPrimary, spring(stiffness = Spring.StiffnessLow))
+    val glowColor by animateColorAsState(
+        if (extraPrefs.customAccentArgb != 0L) styledPrimary.copy(alpha = 0.4f) else activeAccent.glow,
+        spring(stiffness = Spring.StiffnessLow)
+    )
 
     // Library & Stats State (Persisted)
     var likedTracks by remember { mutableStateOf(initial.likedTracks) }
@@ -430,6 +680,7 @@ private fun SwaraDesktopApp(
     var playlists by remember { mutableStateOf(initial.playlists) }
     var followedArtists by remember { mutableStateOf(initial.followedArtists) }
     var artistCounts by remember { mutableStateOf(initial.artistCounts) }
+    var artistImages by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var songCounts by remember { mutableStateOf(initial.songCounts) }
     var totalPlays by remember { mutableStateOf(initial.totalPlays) }
     var totalSeconds by remember { mutableStateOf(initial.totalSeconds) }
@@ -438,7 +689,7 @@ private fun SwaraDesktopApp(
 
     fun persist() {
         DesktopStorage.save(
-            PersistedDesktopState(
+            extraPrefs.copy(
                 likedTracks = likedTracks,
                 recentTracks = recentTracks,
                 downloadedTracks = downloadedTracks,
@@ -458,11 +709,32 @@ private fun SwaraDesktopApp(
                 country = country,
                 language = language,
                 romanizeLyrics = romanizeLyrics,
+                dynamicArtColorEnabled = dynamicArtColorEnabled,
+                hideExplicit = hideExplicit,
+                hideAiTracks = hideAiTracks,
+                bitPerfectEnabled = bitPerfectEnabled,
+                skipSilenceEnabled = skipSilenceEnabled,
+                discordRpcEnabled = discordRpcEnabled,
+                crossfadeSec = crossfadeSec,
+                replayGainEnabled = replayGainEnabled,
+                automixEnabled = automixEnabled,
+                soundStyle = soundStyle,
+                playbackSpeed = playbackRate,
+                reverbPct = reverbPct,
+                searchHistory = searchSuggestions,
             )
         )
     }
 
-    var activeTab by remember { mutableStateOf(NavTab.HOME) }
+    var activeTab by remember {
+        mutableStateOf(
+            when (initial.startPage) {
+                "library" -> NavTab.LIBRARY
+                "history" -> NavTab.HISTORY
+                else -> NavTab.HOME
+            }
+        )
+    }
     var homeShelves by remember { mutableStateOf<List<DesktopShelf>>(emptyList()) }
     var homeLoading by remember { mutableStateOf(false) }
 
@@ -485,7 +757,8 @@ private fun SwaraDesktopApp(
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(false) }
-    var repeatEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableStateOf(0) } // 0 = Off, 1 = All, 2 = One
+    var selectedArtistName by remember { mutableStateOf<String?>(null) }
     var posMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
     var volume by remember { mutableStateOf(0.85f) }
@@ -502,8 +775,6 @@ private fun SwaraDesktopApp(
     var eqPreset by remember { mutableStateOf("Flat") }
     var eqBands by remember { mutableStateOf(List(10) { 0f }) }
     var showSoundStyleDialog by remember { mutableStateOf(false) }
-    var soundStyle by remember { mutableStateOf("Normal") }
-    var playbackRate by remember { mutableStateOf(1.0f) }
     var sleepRemainingSec by remember { mutableStateOf(0) }
 
     // Listen Together
@@ -520,38 +791,76 @@ private fun SwaraDesktopApp(
     lateinit var listenSync: ListenTogetherSync
 
     fun playFromList(list: List<DesktopTrack>, index: Int, seekMs: Long = 0L) {
+        val prevTrack = currentTrack
+        if (prevTrack != null && durationMs >= 300_000L && posMs > 5_000L && posMs < durationMs - 10_000L) {
+            val nextResume = extraPrefs.resumePositions.toMutableMap().apply { put(prevTrack.id, posMs) }
+            extraPrefs = extraPrefs.copy(resumePositions = nextResume)
+        }
         val track = list.getOrNull(index) ?: return
+        val effectiveSeekMs = if (seekMs > 0L) seekMs else (extraPrefs.resumePositions[track.id] ?: 0L)
         queue = list
         currentIndex = index
         currentTrack = track
-        recentTracks = (listOf(track) + recentTracks.filterNot { it.id == track.id }).take(30)
+        DesktopStorage.appendLog("Play track: ${track.title} - ${track.artist}", extraPrefs.diagnosticLogging)
+        if (!extraPrefs.saveListenHistory) {
+            // Listen history paused by Privacy settings
+        }
         val (d, s) = DesktopStorage.updatedStreak(lastPlayDate, streakDays)
         lastPlayDate = d
         streakDays = s
         totalPlays += 1
+        val todayKey = java.time.LocalDate.now().toString()
+        val updatedDaily = extraPrefs.dailyPlayCounts.toMutableMap().apply {
+            put(todayKey, (get(todayKey) ?: 0) + 1)
+        }
+        extraPrefs = extraPrefs.copy(dailyPlayCounts = updatedDaily)
         songCounts = songCounts.toMutableMap().apply { put(track.id, (get(track.id) ?: 0) + 1) }
         artistCounts = artistCounts.toMutableMap().apply { put(track.artist, (get(track.artist) ?: 0) + 1) }
         persist()
 
         isBuffering = true
         errorMsg = null
-        posMs = seekMs
+        posMs = effectiveSeekMs
         durationMs = 0L
         lyrics = emptyList()
 
         scope.launch {
-            launch { lyrics = ytClient.fetchLyrics(track.title, track.artist) }
+            launch {
+                val fetched = ytClient.fetchLyrics(track.title, track.artist)
+                lyrics = if (extraPrefs.translateLyrics && fetched.isNotEmpty()) {
+                    val tr = SwaraScrobbler.translateLines(fetched.map { it.text }, language)
+                    fetched.mapIndexed { idx, line -> line.copy(translated = tr.getOrElse(idx) { "" }) }
+                } else {
+                    fetched
+                }
+            }
 
-            // Check local imported file or offline download first
+            // Check local imported file, offline download, or song streaming cache first
             val localPath = localPaths[track.id]
             val dlFile = DesktopStorage.downloadedFileFor(track.id)
+            val cacheFile = DesktopStorage.songCacheFileFor(track.id)
             if (localPath != null && File(localPath).exists()) {
-                audioPlayer.playLocalFile(File(localPath), seekMs)
+                audioPlayer.playLocalFile(File(localPath), effectiveSeekMs)
                 return@launch
             }
             if (dlFile.exists() && dlFile.length() > 10_000L) {
-                audioPlayer.playLocalFile(dlFile, seekMs)
+                audioPlayer.playLocalFile(dlFile, effectiveSeekMs)
                 return@launch
+            }
+            if (!extraPrefs.directSourceStream && extraPrefs.songCacheEnabled && cacheFile.exists() && cacheFile.length() > 10_000L) {
+                audioPlayer.playLocalFile(cacheFile, effectiveSeekMs)
+                return@launch
+            }
+
+            if (webDavConfig.enabled && webDavConfig.baseUrl.isNotBlank()) {
+                val dav = withContext(Dispatchers.IO) { SwaraWebDavSource.resolveAudioUrl(webDavConfig, track.title, track.artist) }
+                if (currentTrack?.id != track.id) return@launch
+                if (dav != null) {
+                    val (davUrl, _) = dav
+                    audioPlayer.playUrl(davUrl, seekMs, "lossless", actualBitrateKbps = 1411, sourceLabel = "WebDAV NAS", codec = davUrl.substringAfterLast('.').uppercase().take(4))
+                    if (listenIsHost) listenSync.broadcastState(track, seekMs, true)
+                    return@launch
+                }
             }
 
             if (audioQuality == "lossless" || sourceModules.any { it.enabled }) {
@@ -564,10 +873,34 @@ private fun SwaraDesktopApp(
                 }
             }
 
+            if (extraPrefs.jioSaavnEnabled && (audioQuality == "lossless" || audioQuality == "high")) {
+                val saavn = withContext(Dispatchers.IO) { SwaraJioSaavnSource.tryResolve(track) }
+                if (currentTrack?.id != track.id) return@launch
+                if (saavn != null) {
+                    audioPlayer.playUrl(
+                        url = saavn.url,
+                        seekMs = seekMs,
+                        qualityLabel = audioQuality,
+                        actualBitrateKbps = saavn.bitrateKbps,
+                        actualSampleRateHz = saavn.sampleRateHz,
+                        sourceLabel = "JioSaavn (BitChord-tier 320k)",
+                        codec = saavn.codec,
+                    )
+                    if (listenIsHost) listenSync.broadcastState(track, seekMs, true)
+                    return@launch
+                }
+            }
+
             val res = ytClient.resolveAudioUrl(track.id, audioQuality)
             if (currentTrack?.id != track.id) return@launch
             res.onSuccess { url ->
-                audioPlayer.playUrl(url, seekMs, audioQuality)
+                audioPlayer.playUrl(
+                    url = url,
+                    seekMs = seekMs,
+                    qualityLabel = audioQuality,
+                    actualBitrateKbps = ytClient.resolvedBitrateKbps[url] ?: 0,
+                    actualSampleRateHz = ytClient.resolvedSampleRateHz[url] ?: 44100
+                )
                 if (listenIsHost) listenSync.broadcastState(track, seekMs, true)
                 // Prefetch next track stream URL for instant skip
                 val nextTr = list.getOrNull((index + 1) % list.size)
@@ -582,13 +915,31 @@ private fun SwaraDesktopApp(
         }
     }
 
-    fun playNext() {
+    fun playNext(forceNext: Boolean = false) {
         if (queue.isEmpty()) return
-        val nextIdx = when {
-            repeatEnabled -> currentIndex.coerceAtLeast(0)
-            shuffleEnabled -> queue.indices.random()
-            else -> (currentIndex + 1) % queue.size
+        if (repeatMode == 2 && !forceNext) {
+            playFromList(queue, currentIndex.coerceAtLeast(0))
+            return
         }
+        val isLast = currentIndex >= queue.lastIndex
+        if (isLast && repeatMode == 0 && !forceNext && extraPrefs.autoplaySimilar) {
+            val cur = currentTrack
+            if (cur != null) {
+                scope.launch {
+                    val rel = ytClient.fetchRelatedTracks(cur.id, cur.title, cur.artist, language, country)
+                        .filter { r -> r.id !in extraPrefs.blockedTrackIds && queue.none { it.id == r.id } }
+                    if (rel.isNotEmpty()) {
+                        val nextIdx = queue.size
+                        queue = queue + rel
+                        playFromList(queue, nextIdx)
+                        return@launch
+                    }
+                    playFromList(queue, 0)
+                }
+                return
+            }
+        }
+        val nextIdx = if (shuffleEnabled) queue.indices.random() else (currentIndex + 1) % queue.size
         playFromList(queue, nextIdx)
     }
 
@@ -598,10 +949,54 @@ private fun SwaraDesktopApp(
         islandState.isBuffering = isBuffering
         islandState.posMs = posMs
         islandState.durationMs = durationMs
+        islandState.shuffleEnabled = shuffleEnabled
+        islandState.repeatMode = repeatMode
         islandState.primaryColor = primaryColor
+        islandState.appBgColor = bgColor
+        audioPlayer.startPausedOnLoad = extraPrefs.keepPausedOnTrackChange
+        islandState.theme = extraPrefs.islandTheme
+        islandState.shape = extraPrefs.islandShape
+        islandState.sizeMode = extraPrefs.islandSize
+        islandState.opacity = extraPrefs.islandOpacity
+        islandState.showArtist = extraPrefs.islandShowArtist
+        islandState.showLyrics = extraPrefs.islandShowLyrics
+        islandState.showHeart = extraPrefs.islandShowHeart
+        islandState.showProgress = extraPrefs.islandShowProgress
+        islandState.showEqualizer = extraPrefs.islandShowEqualizer
+        val curLyric = lyrics.lastOrNull { it.timeMs in 1..(posMs + extraPrefs.lyricsOffsetMs).coerceAtLeast(0L) }?.text.orEmpty()
+        islandState.liveLyricText = curLyric
+        islandState.isLiked = currentTrack?.let { ct -> likedTracks.any { it.id == ct.id } } ?: false
         islandState.onTogglePlay = { audioPlayer.togglePlayPause() }
         islandState.onPrev = { if (queue.isNotEmpty()) playFromList(queue, (currentIndex - 1 + queue.size) % queue.size) }
-        islandState.onNext = { playNext() }
+        islandState.onNext = { playNext(forceNext = true) }
+        islandState.onToggleShuffle = { shuffleEnabled = !shuffleEnabled }
+        islandState.onToggleRepeat = { repeatMode = (repeatMode + 1) % 3 }
+    }
+
+    LaunchedEffect(extraPrefs.alwaysOnTop, extraPrefs.hideTitleInWindow, currentTrack?.id) {
+        val winTitle = if (extraPrefs.hideTitleInWindow || currentTrack == null) "Swara"
+        else "Swara — ${currentTrack!!.title} • ${currentTrack!!.artist}"
+        onWindowMetaChange(winTitle, extraPrefs.alwaysOnTop)
+    }
+
+    LaunchedEffect(currentTrack?.id, isPlaying, extraPrefs.saveListenHistory, extraPrefs.historyDurationSec) {
+        val tr = currentTrack ?: return@LaunchedEffect
+        if (!isPlaying || !extraPrefs.saveListenHistory) return@LaunchedEffect
+        delay((extraPrefs.historyDurationSec * 1000L).coerceAtLeast(3000L))
+        if (currentTrack?.id == tr.id && isPlaying && extraPrefs.saveListenHistory) {
+            recentTracks = (listOf(tr) + recentTracks.filterNot { it.id == tr.id }).take(30)
+            if (extraPrefs.autoHistoryPlaylists) {
+                val weeklyId = "pl_weekly_replay"
+                val existingWeekly = playlists.firstOrNull { it.id == weeklyId }
+                val updatedWeekly = DesktopPlaylist(weeklyId, "Weekly Replay", recentTracks.take(25))
+                playlists = if (existingWeekly != null) {
+                    playlists.map { if (it.id == weeklyId) updatedWeekly else it }
+                } else {
+                    listOf(updatedWeekly) + playlists
+                }
+            }
+            persist()
+        }
     }
 
     DisposableEffect(Unit) {
@@ -620,22 +1015,48 @@ private fun SwaraDesktopApp(
     LaunchedEffect(currentTrack?.id, isPlaying, discordRpcEnabled) {
         if (discordRpcEnabled) {
             scope.launch(Dispatchers.IO) {
-                discordRpc.updatePresence(currentTrack, isPlaying, posMs, durationMs)
+                discordRpc.updatePresence(currentTrack, isPlaying, posMs, durationMs, extraPrefs.discordStatusFormat)
             }
         } else {
             scope.launch(Dispatchers.IO) { discordRpc.clearPresence() }
         }
     }
 
+    var scrobbledTrackId by remember { mutableStateOf("") }
+    var sponsorSegments by remember { mutableStateOf<List<Pair<Long, Long>>>(emptyList()) }
     LaunchedEffect(currentTrack?.id) {
         val tr = currentTrack ?: return@LaunchedEffect
-        val token = listenBrainzToken
-        if (token.isNotBlank()) {
+        scrobbledTrackId = ""
+        sponsorSegments = emptyList()
+        if (extraPrefs.sponsorBlockEnabled && !tr.id.startsWith("loc_")) {
             scope.launch(Dispatchers.IO) {
-                SwaraScrobbler.submitListenBrainz(
-                    ScrobbleEntry(tr.title, tr.artist, "", System.currentTimeMillis() / 1000L),
-                    token
-                )
+                sponsorSegments = SwaraScrobbler.fetchSponsorSegments(tr.id)
+            }
+        }
+    }
+    LaunchedEffect(currentTrack?.id, posMs, isPlaying) {
+        val tr = currentTrack ?: return@LaunchedEffect
+        if (!isPlaying) return@LaunchedEffect
+        if (extraPrefs.sponsorBlockEnabled && sponsorSegments.isNotEmpty()) {
+            val seg = sponsorSegments.firstOrNull { (s, e) -> posMs in s until e }
+            if (seg != null) audioPlayer.seekToMs(seg.second)
+        }
+        val thresholdMs = if (durationMs > 0L) minOf(30_000L, durationMs / 2L) else 30_000L
+        if (posMs >= thresholdMs && scrobbledTrackId != tr.id) {
+            scrobbledTrackId = tr.id
+            val ts = System.currentTimeMillis() / 1000L
+            val lbToken = listenBrainzToken
+            val lfmEn = extraPrefs.lastFmEnabled
+            val lfmKey = extraPrefs.lastFmApiKey
+            val lfmSec = extraPrefs.lastFmApiSecret
+            val lfmSk = extraPrefs.lastFmSessionKey
+            scope.launch(Dispatchers.IO) {
+                if (lbToken.isNotBlank()) {
+                    SwaraScrobbler.submitListenBrainz(ScrobbleEntry(tr.title, tr.artist, "", ts), lbToken)
+                }
+                if (lfmEn && lfmKey.isNotBlank() && lfmSec.isNotBlank() && lfmSk.isNotBlank()) {
+                    SwaraScrobbler.submitLastFm(lfmKey, lfmSec, lfmSk, tr.title, tr.artist, false, ts)
+                }
             }
         }
     }
@@ -651,16 +1072,27 @@ private fun SwaraDesktopApp(
                 isBuffering = false
                 posMs = pos
                 pipelineStats = audioPlayer.currentPipelineStats
-                if (dur > 0L) durationMs = dur
+                if (dur > 0L) {
+                    val isNewDuration = durationMs != dur
+                    durationMs = dur
+                    if (isNewDuration && extraPrefs.hideShortSongs && dur < extraPrefs.minSongDurationSec * 1000L && queue.size > 1) {
+                        statusBanner = "Skipped short track (< ${extraPrefs.minSongDurationSec}s)"
+                        playNext()
+                    }
+                }
                 if (prevPlaying != playing && listenIsHost) {
                     listenSync.broadcastState(currentTrack, pos, playing)
                 }
             },
             onEnded = {
-                if (stopAfterThisTrack) {
+                if (stopAfterThisTrack || extraPrefs.sleepAtEndOfTrack) {
                     stopAfterThisTrack = false
+                    extraPrefs = extraPrefs.copy(sleepAtEndOfTrack = false)
+                    persist()
                     isPlaying = false
                     statusBanner = "Stopped after track (Sleep Timer)"
+                } else if (repeatMode == 0 && currentIndex >= queue.lastIndex && !extraPrefs.autoplaySimilar) {
+                    isPlaying = false
                 } else {
                     playNext()
                 }
@@ -669,17 +1101,105 @@ private fun SwaraDesktopApp(
                 isBuffering = false
                 isPlaying = false
                 errorMsg = msg
+                DesktopStorage.appendLog("Playback error: $msg", extraPrefs.diagnosticLogging)
+                if (extraPrefs.skipOnError && queue.size > 1) {
+                    playNext()
+                }
             }
         )
     }
 
-    // Sleep timer tick
+    LaunchedEffect(Unit) {
+        if (extraPrefs.startupVolume >= 0f) {
+            volume = extraPrefs.startupVolume.coerceIn(0f, 1f)
+            audioPlayer.setVolume(volume.toDouble())
+        }
+        audioPlayer.setRate(playbackRate.toDouble())
+        audioPlayer.setCrossfadeSeconds(if (automixEnabled) 5.coerceAtLeast(crossfadeSec) else crossfadeSec)
+        audioPlayer.setAutomixEnabled(automixEnabled)
+        audioPlayer.setReplayGainEnabled(replayGainEnabled)
+        audioPlayer.setReverbPct(extraPrefs.reverbPct.toFloat())
+        audioPlayer.setSpatial8D(soundStyle == "8D")
+        audioPlayer.setBitPerfectEnabled(bitPerfectEnabled)
+        audioPlayer.setSkipSilenceEnabled(skipSilenceEnabled)
+        audioPlayer.startPausedOnLoad = extraPrefs.keepPausedOnTrackChange
+        if (extraPrefs.autoCheckUpdates) {
+            scope.launch(Dispatchers.IO) {
+                val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.0")
+                withContext(Dispatchers.Main) {
+                    if (upd != null) {
+                        updateStatusText = "Update available: Swara v${upd.version}"
+                        if (extraPrefs.updateNotifications) availableUpdate = upd
+                    } else {
+                        updateStatusText = "Swara Desktop 1.0.0 (Up to date)"
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(artistCounts, followedArtists, homeShelves, recentTracks, likedTracks) {
+        val homeArtists = (homeShelves.flatMap { it.tracks } + recentTracks + likedTracks)
+            .map { it.artist }
+            .distinct()
+            .take(18)
+        val needed = (artistCounts.entries.sortedByDescending { it.value }.take(12).map { it.key } + followedArtists + homeArtists)
+            .distinct()
+            .filter { it.isNotBlank() && artistImages[it].isNullOrBlank() }
+        if (needed.isNotEmpty()) {
+            val fetched = mutableMapOf<String, String>()
+            for (name in needed) {
+                val url = runCatching { ytClient.fetchArtistPhotoUrl(name, language, country) }.getOrNull()
+                if (!url.isNullOrBlank()) fetched[name] = url
+            }
+            if (fetched.isNotEmpty()) {
+                artistImages = artistImages + fetched
+            }
+        }
+    }
+
+    LaunchedEffect(statusBanner) {
+        if (statusBanner != null) {
+            delay(3200L)
+            statusBanner = null
+        }
+    }
+
+    LaunchedEffect(extraPrefs.maxSongCacheMb) {
+        val maxBytes = extraPrefs.maxSongCacheMb.toLong() * 1024L * 1024L
+        val files = DesktopStorage.songCacheDir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }.orEmpty()
+        var total = files.sumOf { it.length() }
+        if (total > maxBytes) {
+            for (f in files) {
+                if (total <= maxBytes) break
+                val len = f.length()
+                if (f.delete()) total -= len
+            }
+        }
+    }
+
+    LaunchedEffect(artworkCache.size, extraPrefs.maxImageCacheMb) {
+        val maxEntries = ((extraPrefs.maxImageCacheMb / 0.18).toInt()).coerceAtLeast(16)
+        if (artworkCache.size > maxEntries) {
+            val toRemove = artworkCache.keys.take(artworkCache.size - maxEntries)
+            toRemove.forEach { artworkCache.remove(it) }
+        }
+    }
+
+    // Sleep timer tick with 10s smooth fade-out
     LaunchedEffect(sleepRemainingSec > 0) {
+        if (sleepRemainingSec <= 0) {
+            audioPlayer.setFadeMultiplier(1.0)
+        }
         while (sleepRemainingSec > 0) {
             delay(1000L)
             sleepRemainingSec -= 1
+            if (sleepRemainingSec in 1..10) {
+                audioPlayer.setFadeMultiplier((sleepRemainingSec / 10.0).coerceIn(0.05, 1.0))
+            }
             if (sleepRemainingSec == 0) {
                 audioPlayer.pause()
+                audioPlayer.setFadeMultiplier(1.0)
                 statusBanner = "Sleep timer paused playback"
             }
         }
@@ -713,10 +1233,24 @@ private fun SwaraDesktopApp(
         )
     }
 
-    fun loadHome(region: String = country, lang: String = language) {
-        if (homeLoading) return
+    fun filterTracksByPrefs(list: List<DesktopTrack>): List<DesktopTrack> {
+        return list.filter { t ->
+            if (t.id in extraPrefs.blockedTrackIds) return@filter false
+            if (extraPrefs.blockedArtists.any { a -> t.artist.contains(a, ignoreCase = true) }) return@filter false
+            val lowTitle = t.title.lowercase()
+            if (hideExplicit && (lowTitle.contains("(explicit)") || lowTitle.contains("[explicit]"))) return@filter false
+            if (hideAiTracks && (lowTitle.contains("ai cover") || lowTitle.contains("(ai)") || lowTitle.contains("suno") || lowTitle.contains("udio"))) return@filter false
+            if (extraPrefs.hideVideoSongs && (lowTitle.contains("official video") || lowTitle.contains("music video") || lowTitle.contains("(mv)"))) return@filter false
+            if (extraPrefs.hideShortSongs && (lowTitle.contains("snippet") || lowTitle.contains("teaser") || lowTitle.contains("#shorts"))) return@filter false
+            true
+        }
+    }
+
+    fun loadHome(region: String = country, lang: String = language, force: Boolean = false) {
+        if (homeLoading && !force) return
         scope.launch {
             homeLoading = true
+            if (force) homeShelves = emptyList()
             errorMsg = null
             val shelves = runCatching { ytClient.fetchHomeShelves(hl = lang, gl = region) }
                 .getOrNull()?.takeIf { it.isNotEmpty() }
@@ -727,7 +1261,8 @@ private fun SwaraDesktopApp(
                     if (hits.isNotEmpty()) listOf(DesktopShelf("Trending Picks", hits)) else emptyList()
                 }.getOrDefault(emptyList())
 
-            if (shelves.isEmpty()) errorMsg = "Failed to load home feed." else homeShelves = shelves
+            if (shelves.isEmpty()) errorMsg = "Failed to load home feed."
+            else homeShelves = shelves.map { sh -> sh.copy(tracks = filterTracksByPrefs(sh.tracks)) }.filter { it.tracks.isNotEmpty() }
             homeLoading = false
         }
     }
@@ -735,32 +1270,38 @@ private fun SwaraDesktopApp(
     fun runSearch(q: String) {
         val trimmed = q.trim()
         searchQuery = q
+        lastSubmittedQuery = trimmed
+        showSuggestions = false
+        searchTrackSuggestions = emptyList()
         if (trimmed.isEmpty()) {
             searchResults = emptyList()
             if (activeTab == NavTab.SEARCH) activeTab = NavTab.HOME
             return
         }
+        if (extraPrefs.saveSearchHistory) {
+            searchSuggestions = (listOf(trimmed) + searchSuggestions.filterNot { it.equals(trimmed, ignoreCase = true) }).take(15)
+            persist()
+        }
         activeTab = NavTab.SEARCH
         scope.launch {
             searchLoading = true
             errorMsg = null
-            runCatching { ytClient.searchTracks(trimmed, hl = "en", gl = country) }
-                .onSuccess { searchResults = it }
+            runCatching { ytClient.searchTracks(trimmed, hl = language, gl = country) }
+                .onSuccess { searchResults = filterTracksByPrefs(it) }
                 .onFailure { errorMsg = it.message }
             searchLoading = false
         }
     }
 
-    fun toggleLike(track: DesktopTrack) {
-        likedTracks = if (likedTracks.any { it.id == track.id }) {
-            likedTracks.filterNot { it.id == track.id }
-        } else {
-            listOf(track) + likedTracks
-        }
-        persist()
-    }
-
     fun downloadTrack(track: DesktopTrack) {
+        val existing = DesktopStorage.downloadedFileFor(track.id)
+        if (downloadedTracks.any { it.id == track.id } && existing.exists()) {
+            runCatching { existing.delete() }
+            downloadedTracks = downloadedTracks.filterNot { it.id == track.id }
+            persist()
+            statusBanner = "Removed offline download: ${track.title}"
+            return
+        }
         scope.launch {
             statusBanner = "Downloading ${track.title}..."
             val res = ytClient.resolveAudioUrl(track.id, audioQuality)
@@ -783,13 +1324,30 @@ private fun SwaraDesktopApp(
         }
     }
 
+    fun toggleLike(track: DesktopTrack) {
+        val wasLiked = likedTracks.any { it.id == track.id }
+        likedTracks = if (wasLiked) {
+            likedTracks.filterNot { it.id == track.id }
+        } else {
+            listOf(track) + likedTracks
+        }
+        if (!wasLiked && extraPrefs.autoDownloadLiked && downloadedTracks.none { it.id == track.id }) {
+            downloadTrack(track)
+        }
+        persist()
+    }
+
+    SideEffect {
+        islandState.onToggleLike = { currentTrack?.let(::toggleLike) }
+    }
+
     fun importLocalAudio() {
         scope.launch(Dispatchers.IO) {
             val fd = FileDialog(null as Frame?, "Import Audio Files", FileDialog.LOAD).apply {
                 isMultipleMode = true
                 setFilenameFilter { _, name ->
                     val low = name.lowercase()
-                    low.endsWith(".mp3") || low.endsWith(".m4a") || low.endsWith(".wav") || low.endsWith(".flac") || low.endsWith(".ogg")
+                    low.endsWith(".mp3") || low.endsWith(".m4a") || low.endsWith(".wav") || low.endsWith(".flac") || low.endsWith(".ogg") || low.endsWith(".dsf") || low.endsWith(".dff")
                 }
                 isVisible = true
             }
@@ -799,9 +1357,16 @@ private fun SwaraDesktopApp(
             val updatedPaths = localPaths.toMutableMap()
             files.forEach { f ->
                 val id = "loc_${f.absolutePath.hashCode().toUInt()}"
-                val title = f.nameWithoutExtension
+                var title = f.nameWithoutExtension
+                var artist = "Local Audio"
+                runCatching {
+                    val audioFile = AudioFileIO.read(f)
+                    val tag = audioFile.tag
+                    tag?.getFirst(FieldKey.TITLE)?.takeIf { it.isNotBlank() }?.let { title = it }
+                    tag?.getFirst(FieldKey.ARTIST)?.takeIf { it.isNotBlank() }?.let { artist = it }
+                }
                 updatedPaths[id] = f.absolutePath
-                newTracks.add(DesktopTrack(id, title, "Local Audio", ""))
+                newTracks.add(DesktopTrack(id, title, artist, ""))
             }
             withContext(Dispatchers.Main) {
                 localPaths = updatedPaths
@@ -825,7 +1390,17 @@ private fun SwaraDesktopApp(
                 withContext(Dispatchers.Main) { statusBanner = "No supported audio files found in ${dir.name}" }
                 return@launch
             }
-            val newTracks = scanned.map { it.first }
+            val newTracks = scanned.map { (tr, path) ->
+                var title = tr.title
+                var artist = tr.artist
+                runCatching {
+                    val audioFile = AudioFileIO.read(File(path))
+                    val tag = audioFile.tag
+                    tag?.getFirst(FieldKey.TITLE)?.takeIf { it.isNotBlank() }?.let { title = it }
+                    tag?.getFirst(FieldKey.ARTIST)?.takeIf { it.isNotBlank() }?.let { artist = it }
+                }
+                tr.copy(title = title, artist = artist)
+            }
             val updatedPaths = localPaths.toMutableMap()
             scanned.forEach { (tr, path) -> updatedPaths[tr.id] = path }
             withContext(Dispatchers.Main) {
@@ -914,36 +1489,55 @@ private fun SwaraDesktopApp(
     LaunchedEffect(searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) {
+            lastSubmittedQuery = ""
             searchSuggestions = emptyList()
+            searchTrackSuggestions = emptyList()
+            showSuggestions = false
+        } else if (q == lastSubmittedQuery) {
             showSuggestions = false
         } else {
-            val localMatches = (recentTracks + likedTracks + homeShelves.flatMap { it.tracks })
-                .asSequence()
-                .map { it.title }
-                .filter { it.contains(q, ignoreCase = true) }
-                .distinct()
+            val localPool = (recentTracks + likedTracks + homeShelves.flatMap { it.tracks }).distinctBy { it.id }
+            val localTracksMatch = localPool
+                .filter { it.title.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true) }
                 .take(4)
-                .toList()
-            if (localMatches.isNotEmpty()) {
-                searchSuggestions = localMatches
+            val localTextMatch = localTracksMatch.map { it.title }.distinct()
+            if (localTracksMatch.isNotEmpty()) {
+                searchSuggestions = localTextMatch
+                searchTrackSuggestions = localTracksMatch
                 showSuggestions = true
             }
             delay(180L)
-            val sug = ytClient.fetchSearchSuggestions(q, language, country)
-            if (searchQuery.trim() == q) {
-                val combined = (sug + localMatches).distinct().take(8)
-                searchSuggestions = combined
-                showSuggestions = combined.isNotEmpty()
+            val sug = runCatching { ytClient.fetchSearchSuggestions(q, language, country) }.getOrDefault(emptyList())
+            if (searchQuery.trim() == q && q != lastSubmittedQuery) {
+                val combinedText = (sug + localTextMatch).distinct().take(5)
+                searchSuggestions = combinedText
+                if (combinedText.isNotEmpty()) showSuggestions = true
+            }
+            delay(160L)
+            val trks = runCatching { filterTracksByPrefs(ytClient.searchTracks(q, language, country)) }.getOrDefault(emptyList())
+            if (searchQuery.trim() == q && q != lastSubmittedQuery) {
+                val combinedTracks = (trks + localTracksMatch).distinctBy { it.id }.take(5)
+                searchTrackSuggestions = combinedTracks
+                showSuggestions = searchSuggestions.isNotEmpty() || combinedTracks.isNotEmpty()
             }
         }
     }
 
+    val baseDensity = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * extraPrefs.uiZoomScale, baseDensity.fontScale)) {
+    val baseDynamicScheme = rememberDynamicColorScheme(
+        seedColor = primaryColor,
+        isDark = !isLight,
+        isAmoled = bgColor == Color.Black
+    )
     MaterialTheme(
-        colorScheme = if (isLight) {
-            lightColorScheme(primary = primaryColor, background = bgColor, surface = cardColor, onBackground = inkColor, onSurface = inkColor)
-        } else {
-            darkColorScheme(primary = primaryColor, background = bgColor, surface = cardColor, onBackground = inkColor, onSurface = inkColor)
-        }
+        colorScheme = baseDynamicScheme.copy(
+            primary = primaryColor,
+            background = bgColor,
+            surface = cardColor,
+            onBackground = inkColor,
+            onSurface = inkColor
+        )
     ) {
         Box(
             modifier = Modifier
@@ -964,11 +1558,36 @@ private fun SwaraDesktopApp(
                                 else -> false
                             }
                             ev.isCtrlPressed && ev.key == Key.K -> { searchFocusRequester.requestFocus(); true }
+                            ev.isCtrlPressed && (ev.key == Key.Equals || ev.key == Key.NumPadAdd) -> {
+                                val nextZ = (extraPrefs.uiZoomScale + 0.1f).coerceAtMost(1.3f)
+                                extraPrefs = extraPrefs.copy(uiZoomScale = nextZ)
+                                persist()
+                                true
+                            }
+                            ev.isCtrlPressed && (ev.key == Key.Minus || ev.key == Key.NumPadSubtract) -> {
+                                val nextZ = (extraPrefs.uiZoomScale - 0.1f).coerceAtLeast(0.75f)
+                                extraPrefs = extraPrefs.copy(uiZoomScale = nextZ)
+                                persist()
+                                true
+                            }
+                            ev.isCtrlPressed && (ev.key == Key.Zero || ev.key == Key.NumPad0) -> {
+                                extraPrefs = extraPrefs.copy(uiZoomScale = 1.0f)
+                                persist()
+                                true
+                            }
                             ev.isCtrlPressed && ev.key == Key.DirectionLeft -> {
                                 if (queue.isNotEmpty()) playFromList(queue, (currentIndex - 1 + queue.size) % queue.size)
                                 true
                             }
                             ev.isCtrlPressed && ev.key == Key.DirectionRight -> { playNext(); true }
+                            !ev.isCtrlPressed && ev.key == Key.DirectionLeft && durationMs > 0L -> {
+                                audioPlayer.seekToMs((posMs - extraPrefs.seekDurationSec * 1000L).coerceAtLeast(0L))
+                                true
+                            }
+                            !ev.isCtrlPressed && ev.key == Key.DirectionRight && durationMs > 0L -> {
+                                audioPlayer.seekToMs((posMs + extraPrefs.seekDurationSec * 1000L).coerceAtMost(durationMs))
+                                true
+                            }
                             ev.key == Key.F11 -> {
                                 if (currentTrack != null) showNowPlaying = !showNowPlaying
                                 true
@@ -978,19 +1597,35 @@ private fun SwaraDesktopApp(
                     } else false
                 }
         ) {
+            val desktopHazeState = remember { HazeState() }
+            val desktopHazeStyle = HazeStyle(
+                backgroundColor = chromeColor,
+                tint = HazeTint(chromeColor.copy(alpha = 0.78f)),
+                blurRadius = 18.dp
+            )
             Column(modifier = Modifier.fillMaxSize().background(chromeColor)) {
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     // Material 3 Navigation Rail (compact 84.dp) / Expandable Sidebar (220.dp)
-                    val railWidth by animateDpAsState(if (showSidebar) 220.dp else 84.dp, spring(stiffness = Spring.StiffnessMediumLow))
-                    Column(
+                    val railWidth by animateDpAsState(
+                        targetValue = if (showSidebar) 220.dp else 84.dp,
+                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                    )
+                    androidx.compose.animation.Crossfade(
+                        targetState = showSidebar,
+                        animationSpec = tween(180),
                         modifier = Modifier
                             .width(railWidth)
                             .fillMaxHeight()
-                            .background(chromeColor)
-                            .padding(horizontal = if (showSidebar) 12.dp else 8.dp, vertical = 14.dp),
-                        horizontalAlignment = if (showSidebar) Alignment.Start else Alignment.CenterHorizontally
+                            .clip(androidx.compose.ui.graphics.RectangleShape)
+                            .hazeChild(state = desktopHazeState, style = desktopHazeStyle)
+                    ) { expanded ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = if (expanded) 12.dp else 8.dp, vertical = 14.dp),
+                        horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally
                     ) {
-                        if (!showSidebar) {
+                        if (!expanded) {
                             IconButton(
                                 onClick = { showSidebar = true },
                                 modifier = Modifier.size(36.dp).pointerHoverIcon(PointerIcon.Hand)
@@ -998,12 +1633,13 @@ private fun SwaraDesktopApp(
                                 Icon(Icons.Rounded.Menu, "Expand Sidebar", tint = inkColor.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
                             }
                             Spacer(Modifier.height(10.dp))
-                            RailNavItem(Icons.Rounded.Home, "Home", activeTab == NavTab.HOME, primaryColor, inkColor) { activeTab = NavTab.HOME }
-                            RailNavItem(Icons.Rounded.Group, "Together", activeTab == NavTab.CONNECT, primaryColor, inkColor) { activeTab = NavTab.CONNECT }
+                            RailNavItem(Icons.Rounded.Home, SwaraI18n.t("nav_home", language), activeTab == NavTab.HOME, primaryColor, inkColor) { activeTab = NavTab.HOME }
+                            RailNavItem(Icons.Rounded.Explore, "Explore", activeTab == NavTab.EXPLORE, primaryColor, inkColor) { activeTab = NavTab.EXPLORE }
+                            RailNavItem(Icons.Rounded.Group, SwaraI18n.t("nav_together", language), activeTab == NavTab.CONNECT, primaryColor, inkColor) { activeTab = NavTab.CONNECT }
                             HorizontalDivider(color = inkColor.copy(alpha = 0.08f), modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
-                            RailNavItem(Icons.Rounded.LibraryMusic, "Library", activeTab == NavTab.LIBRARY, primaryColor, inkColor) { activeTab = NavTab.LIBRARY }
-                            RailNavItem(Icons.Rounded.History, "History", activeTab == NavTab.HISTORY, primaryColor, inkColor) { activeTab = NavTab.HISTORY }
-                            RailNavItem(Icons.Rounded.Download, "Downloads", activeTab == NavTab.DOWNLOADS, primaryColor, inkColor) { activeTab = NavTab.DOWNLOADS }
+                            RailNavItem(Icons.Rounded.LibraryMusic, SwaraI18n.t("nav_library", language), activeTab == NavTab.LIBRARY, primaryColor, inkColor) { activeTab = NavTab.LIBRARY }
+                            RailNavItem(Icons.Rounded.History, SwaraI18n.t("nav_history", language), activeTab == NavTab.HISTORY, primaryColor, inkColor) { activeTab = NavTab.HISTORY }
+                            RailNavItem(Icons.Rounded.Download, SwaraI18n.t("nav_downloads", language), activeTab == NavTab.DOWNLOADS, primaryColor, inkColor) { activeTab = NavTab.DOWNLOADS }
                             HorizontalDivider(color = inkColor.copy(alpha = 0.08f), modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
                             LazyColumn(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(playlists, key = { it.id }) { pl ->
@@ -1020,8 +1656,8 @@ private fun SwaraDesktopApp(
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
-                            RailNavItem(Icons.Rounded.ShowChart, "Statistics", activeTab == NavTab.STATS, primaryColor, inkColor) { activeTab = NavTab.STATS }
-                            RailNavItem(Icons.Rounded.Settings, "Settings", activeTab == NavTab.SETTINGS, primaryColor, inkColor) { activeTab = NavTab.SETTINGS }
+                            RailNavItem(Icons.Rounded.ShowChart, SwaraI18n.t("nav_stats", language), activeTab == NavTab.STATS, primaryColor, inkColor) { activeTab = NavTab.STATS }
+                            RailNavItem(Icons.Rounded.Settings, SwaraI18n.t("nav_settings", language), activeTab == NavTab.SETTINGS, primaryColor, inkColor) { activeTab = NavTab.SETTINGS }
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1048,14 +1684,15 @@ private fun SwaraDesktopApp(
                             }
 
                             Spacer(Modifier.height(14.dp))
-                            SidebarNavItem(Icons.Rounded.Home, "Home", activeTab == NavTab.HOME, primaryColor, cardColor, inkColor) { activeTab = NavTab.HOME }
-                            SidebarNavItem(Icons.Rounded.Group, "Listen Together", activeTab == NavTab.CONNECT, primaryColor, cardColor, inkColor, badge = listenCode) { activeTab = NavTab.CONNECT }
+                            SidebarNavItem(Icons.Rounded.Home, SwaraI18n.t("nav_home", language), activeTab == NavTab.HOME, primaryColor, cardColor, inkColor) { activeTab = NavTab.HOME }
+                            SidebarNavItem(Icons.Rounded.Explore, "Explore", activeTab == NavTab.EXPLORE, primaryColor, cardColor, inkColor) { activeTab = NavTab.EXPLORE }
+                            SidebarNavItem(Icons.Rounded.Group, SwaraI18n.t("nav_together", language), activeTab == NavTab.CONNECT, primaryColor, cardColor, inkColor, badge = listenCode) { activeTab = NavTab.CONNECT }
 
                             Spacer(Modifier.height(14.dp))
                             Text("Collection", color = inkColor.copy(alpha = 0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                            SidebarNavItem(Icons.Rounded.LibraryMusic, "Library", activeTab == NavTab.LIBRARY, primaryColor, cardColor, inkColor) { activeTab = NavTab.LIBRARY }
-                            SidebarNavItem(Icons.Rounded.History, "History", activeTab == NavTab.HISTORY, primaryColor, cardColor, inkColor) { activeTab = NavTab.HISTORY }
-                            SidebarNavItem(Icons.Rounded.Download, "Downloads", activeTab == NavTab.DOWNLOADS, primaryColor, cardColor, inkColor, badge = if (downloadedTracks.isNotEmpty()) "${downloadedTracks.size}" else null) { activeTab = NavTab.DOWNLOADS }
+                            SidebarNavItem(Icons.Rounded.LibraryMusic, SwaraI18n.t("nav_library", language), activeTab == NavTab.LIBRARY, primaryColor, cardColor, inkColor) { activeTab = NavTab.LIBRARY }
+                            SidebarNavItem(Icons.Rounded.History, SwaraI18n.t("nav_history", language), activeTab == NavTab.HISTORY, primaryColor, cardColor, inkColor) { activeTab = NavTab.HISTORY }
+                            SidebarNavItem(Icons.Rounded.Download, SwaraI18n.t("nav_downloads", language), activeTab == NavTab.DOWNLOADS, primaryColor, cardColor, inkColor, badge = if (downloadedTracks.isNotEmpty()) "${downloadedTracks.size}" else null) { activeTab = NavTab.DOWNLOADS }
 
                             Spacer(Modifier.height(14.dp))
                             Row(
@@ -1075,15 +1712,17 @@ private fun SwaraDesktopApp(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            SidebarNavItem(Icons.Rounded.ShowChart, "Statistics", activeTab == NavTab.STATS, primaryColor, cardColor, inkColor) { activeTab = NavTab.STATS }
-                            SidebarNavItem(Icons.Rounded.Settings, "Settings", activeTab == NavTab.SETTINGS, primaryColor, cardColor, inkColor) { activeTab = NavTab.SETTINGS }
+                            SidebarNavItem(Icons.Rounded.ShowChart, SwaraI18n.t("nav_stats", language), activeTab == NavTab.STATS, primaryColor, cardColor, inkColor) { activeTab = NavTab.STATS }
+                            SidebarNavItem(Icons.Rounded.Settings, SwaraI18n.t("nav_settings", language), activeTab == NavTab.SETTINGS, primaryColor, cardColor, inkColor) { activeTab = NavTab.SETTINGS }
                         }
                     }
+                    }
 
-                    // Main Content Area with Swara Mobile smooth vertical linear gradient (zero circles)
+                    // Main Content Area with cohesive vertical linear gradient across Light, Dark, and AMOLED
                     val currentArtBmp = rememberArtwork(currentTrack?.artworkUrl.orEmpty())
-                    val dynamicGlow = remember(currentTrack?.id, currentArtBmp, dynamicArtColorEnabled) {
-                        if (dynamicArtColorEnabled) extractArtworkAccent(currentArtBmp) ?: glowColor else glowColor
+                    val dynamicGlow = remember(currentTrack?.id, currentArtBmp, dynamicArtColorEnabled, isLight, primaryColor, glowColor) {
+                        val fallback = if (isLight) primaryColor else glowColor
+                        if (dynamicArtColorEnabled) extractArtworkAccent(currentArtBmp) ?: fallback else fallback
                     }
                     val animatedGlow by animateColorAsState(dynamicGlow, spring(stiffness = Spring.StiffnessVeryLow))
                     Box(
@@ -1094,7 +1733,7 @@ private fun SwaraDesktopApp(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        animatedGlow.copy(alpha = if (isLight) 0.14f else 0.34f),
+                                        animatedGlow.copy(alpha = if (isLight) 0.10f else if (themeMode == "amoled") 0.22f else 0.34f),
                                         bgColor,
                                         bgColor
                                     )
@@ -1126,7 +1765,7 @@ private fun SwaraDesktopApp(
                                             Icon(Icons.Rounded.Search, null, tint = inkColor.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
                                             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                                 if (searchQuery.isEmpty()) {
-                                                    Text("Search songs, albums, or artists (Ctrl+K)", color = inkColor.copy(alpha = 0.64f), fontSize = 13.sp)
+                                                    Text(SwaraI18n.t("search_placeholder", language), color = inkColor.copy(alpha = 0.64f), fontSize = 13.sp)
                                                 }
                                                 BasicTextField(
                                                     value = searchQuery,
@@ -1188,50 +1827,156 @@ private fun SwaraDesktopApp(
                                 }
                             }
 
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
-                                if (showSuggestions && searchSuggestions.isNotEmpty()) {
-                                    Column(
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp).haze(state = desktopHazeState)) {
+                                if (showSuggestions && (searchSuggestions.isNotEmpty() || searchTrackSuggestions.isNotEmpty())) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = cardColor,
+                                        shadowElevation = 14.dp,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, inkColor.copy(alpha = 0.14f)),
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
-                                            .zIndex(20f)
-                                            .width(380.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(cardColor)
-                                            .border(1.dp, inkColor.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                                            .padding(vertical = 4.dp)
+                                            .zIndex(25f)
+                                            .widthIn(min = 380.dp, max = 500.dp)
+                                            .heightIn(max = 460.dp)
                                     ) {
-                                        searchSuggestions.forEach { sug ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .pointerHoverIcon(PointerIcon.Hand)
-                                                    .clickable {
-                                                        searchQuery = sug
-                                                        showSuggestions = false
-                                                        runSearch(sug)
+                                        LazyColumn(modifier = Modifier.padding(vertical = 6.dp)) {
+                                            items(searchSuggestions) { sug ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .pointerHoverIcon(PointerIcon.Hand)
+                                                        .clickable {
+                                                            searchQuery = sug
+                                                            showSuggestions = false
+                                                            runSearch(sug)
+                                                        }
+                                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Search, null, tint = inkColor.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                                                    CenteredText(sug, inkColor, 13.sp, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                            if (searchTrackSuggestions.isNotEmpty()) {
+                                                item {
+                                                    HorizontalDivider(color = inkColor.copy(alpha = 0.08f), modifier = Modifier.padding(vertical = 4.dp, horizontal = 12.dp))
+                                                }
+                                                itemsIndexed(searchTrackSuggestions, key = { _, tr -> "sug_${tr.id}" }) { idx, tr ->
+                                                    val art = rememberArtwork(tr.artworkUrl, tr.id)
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .pointerHoverIcon(PointerIcon.Hand)
+                                                            .clickable {
+                                                                showSuggestions = false
+                                                                playFromList(searchTrackSuggestions, idx)
+                                                            }
+                                                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(inkColor.copy(alpha = 0.08f)),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            if (art != null) Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                                            else Icon(Icons.Rounded.MusicNote, null, tint = inkColor.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                                        }
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(tr.title, color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            Text(tr.artist, color = inkColor.copy(alpha = 0.62f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        }
+                                                        Icon(Icons.Rounded.PlayArrow, "Play", tint = primaryColor, modifier = Modifier.size(18.dp))
                                                     }
-                                                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Icon(Icons.Rounded.Search, null, tint = inkColor.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
-                                                CenteredText(sug, inkColor, 13.sp, modifier = Modifier.weight(1f))
+                                                }
                                             }
                                         }
                                     }
                                 }
-                                Column(modifier = Modifier.fillMaxSize()) {
-                                    AnimatedVisibility(visible = statusBanner != null) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(10.dp))
-                                                .background(primaryColor.copy(alpha = 0.18f)).padding(10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = availableUpdate != null,
+                                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(32f).padding(bottom = 60.dp)
+                                ) {
+                                    availableUpdate?.let { upd ->
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = cardColor,
+                                            shadowElevation = 14.dp,
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, primaryColor.copy(alpha = 0.5f)),
                                         ) {
-                                            Text(statusBanner.orEmpty(), color = inkColor, fontSize = 12.sp)
-                                            Text("Dismiss", color = inkColor, fontSize = 12.sp, modifier = Modifier.clickable { statusBanner = null })
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Rounded.SystemUpdate, null, tint = primaryColor, modifier = Modifier.size(20.dp))
+                                                Column {
+                                                    Text("Update Swara v${upd.version} tersedia", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                    Text("Klik Update untuk pasang langsung tanpa uninstall", color = inkColor.copy(alpha = 0.68f), fontSize = 11.sp)
+                                                }
+                                                SwaraButton(
+                                                    label = updateDownloadPct?.let { "Updating $it%" } ?: "Update",
+                                                    primaryColor = primaryColor,
+                                                    enabled = updateDownloadPct == null,
+                                                    onClick = {
+                                                        if (upd.installerUrl == null) {
+                                                            runCatching {
+                                                                if (java.awt.Desktop.isDesktopSupported()) {
+                                                                    java.awt.Desktop.getDesktop().browse(java.net.URI(upd.htmlUrl))
+                                                                }
+                                                            }
+                                                        } else {
+                                                            scope.launch {
+                                                                updateDownloadPct = 0
+                                                                val res = SwaraDesktopUpdater.downloadAndInstallUpdate(upd) { pct ->
+                                                                    scope.launch(Dispatchers.Main) { updateDownloadPct = pct }
+                                                                }
+                                                                updateDownloadPct = null
+                                                                res.onSuccess {
+                                                                    kotlin.system.exitProcess(0)
+                                                                }.onFailure { err ->
+                                                                    statusBanner = "Update failed: ${err.message}"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                                IconButton(onClick = { availableUpdate = null }, modifier = Modifier.size(26.dp)) {
+                                                    Icon(Icons.Rounded.Close, "Dismiss", tint = inkColor.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                                                }
+                                            }
                                         }
                                     }
+                                }
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = statusBanner != null,
+                                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(30f).padding(bottom = 14.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = cardColor,
+                                        shadowElevation = 10.dp,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, primaryColor.copy(alpha = 0.4f)),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(Modifier.size(8.dp).clip(CircleShape).background(primaryColor))
+                                            Text(statusBanner.orEmpty(), color = inkColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                "Dismiss",
+                                                tint = inkColor.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(15.dp).pointerHoverIcon(PointerIcon.Hand).clickable { statusBanner = null }
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(modifier = Modifier.fillMaxSize()) {
 
                                     AnimatedVisibility(visible = errorMsg != null) {
                                         Row(
@@ -1257,21 +2002,83 @@ private fun SwaraDesktopApp(
                                         when (tab) {
                                             NavTab.HOME -> HomeScreenView(
                                                 shelves = homeShelves,
-                                                recent = recentTracks,
+                                                recent = if (extraPrefs.showRecentOnHome) recentTracks else emptyList(),
                                                 likedTracks = likedTracks,
                                                 isLoading = homeLoading,
+                                                showGreeting = extraPrefs.showGreetingOnHome,
+                                                showRecent = extraPrefs.showRecentOnHome,
+                                                language = language,
+                                                artistImages = artistImages,
                                                 currentTrack = currentTrack,
                                                 isPlaying = isPlaying,
                                                 primaryColor = primaryColor,
                                                 cardColor = cardColor,
                                                 inkColor = inkColor,
-                                                onSelectGenre = { genre -> runSearch("$genre music") },
-                                                onOpenHistory = { activeTab = NavTab.LIBRARY },
+                                                onSelectGenre = { artistOrGenre ->
+                                                    if (artistImages.containsKey(artistOrGenre) || homeShelves.flatMap { it.tracks }.any { it.artist.equals(artistOrGenre, true) }) {
+                                                        selectedArtistName = artistOrGenre
+                                                    } else {
+                                                        runSearch("$artistOrGenre music")
+                                                    }
+                                                },
+                                                onOpenHistory = { activeTab = NavTab.HISTORY },
                                                 onOpenListenTogether = { activeTab = NavTab.CONNECT },
                                                 onRefresh = { loadHome() },
                                                 onPlay = ::playFromList,
                                                 onSaveToPlaylist = { playlistPickerTrack = it }
                                             )
+
+                                            NavTab.EXPLORE -> {
+                                                val genres = listOf(
+                                                    "Pop", "Lo-Fi", "Indie", "Hip-Hop", "Rock", "Jazz",
+                                                    "Electronic", "R&B", "Classical", "Focus", "Workout", "Chill",
+                                                    "Anime", "K-Pop", "Acoustic", "Sleep"
+                                                )
+                                                val chartTracks = remember(homeShelves, recentTracks) {
+                                                    (homeShelves.flatMap { it.tracks } + recentTracks).distinctBy { it.id }.take(20)
+                                                }
+                                                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text("Explore, Charts & Moods", color = inkColor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                                                        SwaraOutlinedButton("Identify Song", primaryColor, onClick = { showIdentifyDialog = true }, icon = Icons.Rounded.GraphicEq)
+                                                    }
+                                                    Text("Moods & Genres", color = inkColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                                    genres.chunked(8).forEach { rowGenres ->
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                                            rowGenres.forEach { g ->
+                                                                SwaraChip(g, false, primaryColor, cardColor, inkColor, onClick = { runSearch("$g music") })
+                                                            }
+                                                        }
+                                                    }
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text("Top Charts & Trending", color = inkColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                                        if (chartTracks.isNotEmpty()) {
+                                                            SwaraOutlinedButton("Play Charts", primaryColor, onClick = { playFromList(chartTracks, 0) }, icon = Icons.Rounded.PlayArrow)
+                                                        }
+                                                    }
+                                                    if (chartTracks.isEmpty()) {
+                                                        Text("Loading charts feed...", color = inkColor.copy(alpha = 0.6f), fontSize = 13.sp)
+                                                    } else {
+                                                        Box(Modifier.weight(1f)) {
+                                                            TrackListView(
+                                                                tracks = chartTracks,
+                                                                currentTrack = currentTrack,
+                                                                isPlaying = isPlaying,
+                                                                likedTracks = likedTracks,
+                                                                downloadedIds = downloadedTracks.map { it.id }.toSet(),
+                                                                primaryColor = primaryColor,
+                                                                cardColor = cardColor,
+                                                                inkColor = inkColor,
+                                                                onPlay = ::playFromList,
+                                                                onToggleLike = ::toggleLike,
+                                                                onDownload = ::downloadTrack,
+                                                                onSaveToPlaylist = { playlistPickerTrack = it },
+                                                                compactDensity = extraPrefs.listDensityCompact,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
 
                                             NavTab.SEARCH -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 Row(
@@ -1280,15 +2087,62 @@ private fun SwaraDesktopApp(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text("Search: \"$searchQuery\"", color = inkColor, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                                    TextButton(onClick = { searchQuery = ""; activeTab = NavTab.HOME }) { Text("Back", color = inkColor) }
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        SwaraOutlinedButton("Identify Song", primaryColor, onClick = { showIdentifyDialog = true }, icon = Icons.Rounded.GraphicEq)
+                                                        TextButton(onClick = { searchQuery = ""; activeTab = NavTab.HOME }) { Text("Back", color = inkColor) }
+                                                    }
+                                                }
+                                                if (searchSuggestions.isNotEmpty()) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                                        Text("Recent:", color = inkColor.copy(alpha = 0.6f), fontSize = 11.sp)
+                                                        searchSuggestions.forEach { hist ->
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                modifier = Modifier
+                                                                    .clip(CircleShape)
+                                                                    .background(cardColor)
+                                                                    .clickable { runSearch(hist) }
+                                                                    .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                                                            ) {
+                                                                Text(hist, color = inkColor, fontSize = 11.sp)
+                                                                Spacer(Modifier.width(4.dp))
+                                                                Icon(
+                                                                    Icons.Rounded.Close,
+                                                                    "Remove",
+                                                                    tint = inkColor.copy(alpha = 0.55f),
+                                                                    modifier = Modifier.size(13.dp).clickable {
+                                                                        searchSuggestions = searchSuggestions.filterNot { it == hist }
+                                                                        persist()
+                                                                    }
+                                                                )
+                                                            }
+                                                        }
+                                                        TextButton(onClick = { searchSuggestions = emptyList(); persist() }) {
+                                                            Text("Clear", color = inkColor, fontSize = 11.sp)
+                                                        }
+                                                    }
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf("All", "Songs", "Live", "Remix", "Acoustic").forEach { f ->
+                                                        SwaraChip(f, searchFilter == f, primaryColor, cardColor, inkColor, onClick = { searchFilter = f })
+                                                    }
+                                                }
+                                                val filteredSearch = remember(searchResults, searchFilter) {
+                                                    when (searchFilter) {
+                                                        "Songs" -> searchResults.filterNot { it.title.contains("live", true) || it.title.contains("remix", true) }
+                                                        "Live" -> searchResults.filter { it.title.contains("live", true) }
+                                                        "Remix" -> searchResults.filter { it.title.contains("remix", true) }
+                                                        "Acoustic" -> searchResults.filter { it.title.contains("acoustic", true) }
+                                                        else -> searchResults
+                                                    }
                                                 }
                                                 if (searchLoading) {
                                                     ShimmerListSkeleton(cardColor)
-                                                } else if (searchResults.isEmpty()) {
+                                                } else if (filteredSearch.isEmpty()) {
                                                     Text("No results found for \"$searchQuery\".", color = inkColor.copy(alpha = 0.6f), fontSize = 13.sp)
                                                 } else {
                                                     TrackListView(
-                                                        tracks = searchResults,
+                                                        tracks = filteredSearch,
                                                         currentTrack = currentTrack,
                                                         isPlaying = isPlaying,
                                                         likedTracks = likedTracks,
@@ -1299,7 +2153,46 @@ private fun SwaraDesktopApp(
                                                         onPlay = ::playFromList,
                                                         onToggleLike = ::toggleLike,
                                                         onDownload = ::downloadTrack,
-                                                        onSaveToPlaylist = { playlistPickerTrack = it }
+                                                        onSaveToPlaylist = { playlistPickerTrack = it },
+                                                        onBlockTrack = { tr ->
+                                                            extraPrefs = extraPrefs.copy(blockedTrackIds = (extraPrefs.blockedTrackIds + tr.id).distinct())
+                                                            persist()
+                                                            statusBanner = "Blocked song: ${tr.title}"
+                                                        },
+                                                        onBlockArtist = { artist ->
+                                                            extraPrefs = extraPrefs.copy(blockedArtists = (extraPrefs.blockedArtists + artist).distinct())
+                                                            persist()
+                                                            statusBanner = "Blocked artist: $artist"
+                                                        },
+                                                        onPlayNext = { tr ->
+                                                            if (queue.isEmpty()) playFromList(listOf(tr), 0)
+                                                            else {
+                                                                val insertAt = (currentIndex + 1).coerceIn(0, queue.size)
+                                                                queue = queue.toMutableList().apply { add(insertAt, tr) }
+                                                                statusBanner = "Playing next: ${tr.title}"
+                                                            }
+                                                        },
+                                                        onAddToQueue = { tr ->
+                                                            queue = queue + tr
+                                                            statusBanner = "Added to queue: ${tr.title}"
+                                                        },
+                                                        onStartRadio = { tr ->
+                                                            scope.launch {
+                                                                statusBanner = "Starting radio from ${tr.title}..."
+                                                                val rel = runCatching { filterTracksByPrefs(ytClient.searchTracks("${tr.title} ${tr.artist} mix", language, country)) }.getOrDefault(emptyList())
+                                                                val radioQueue = (listOf(tr) + rel.filterNot { it.id == tr.id }).distinctBy { it.id }
+                                                                playFromList(radioQueue, 0)
+                                                            }
+                                                        },
+                                                        onViewArtist = { art -> selectedArtistName = art },
+                                                        onCopyLink = { tr ->
+                                                            runCatching {
+                                                                val sel = java.awt.datatransfer.StringSelection("https://music.youtube.com/watch?v=${tr.id}")
+                                                                java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, null)
+                                                                statusBanner = "Copied link: ${tr.title}"
+                                                            }
+                                                        },
+                                                        compactDensity = extraPrefs.listDensityCompact,
                                                     )
                                                 }
                                             }
@@ -1311,6 +2204,7 @@ private fun SwaraDesktopApp(
                                                 downloadedTracks = downloadedTracks,
                                                 localTracks = localTracks,
                                                 followedArtists = followedArtists,
+                                                gridColumns = extraPrefs.libraryGridColumns,
                                                 currentTrack = currentTrack,
                                                 isPlaying = isPlaying,
                                                 primaryColor = primaryColor,
@@ -1327,10 +2221,26 @@ private fun SwaraDesktopApp(
                                                 },
                                                 onImportLocalAudio = ::importLocalAudio,
                                                 onUnfollowArtist = { a -> followedArtists = followedArtists.filterNot { it == a }; persist() },
+                                                onOpenArtist = { art -> selectedArtistName = art },
                                                 onPlay = ::playFromList,
                                                 onToggleLike = ::toggleLike,
                                                 onDownloadTrack = ::downloadTrack,
-                                                onSaveToPlaylist = { playlistPickerTrack = it }
+                                                onSaveToPlaylist = { playlistPickerTrack = it },
+                                                compactDensity = extraPrefs.listDensityCompact,
+                                                cardCornerStyle = extraPrefs.cardCornerStyle,
+                                                uiEnhancements = extraPrefs.uiEnhancements,
+                                                language = language,
+                                                artistImages = artistImages,
+                                                onBlockTrack = { tr ->
+                                                    extraPrefs = extraPrefs.copy(blockedTrackIds = (extraPrefs.blockedTrackIds + tr.id).distinct())
+                                                    persist()
+                                                    statusBanner = "Blocked song: ${tr.title}"
+                                                },
+                                                onBlockArtist = { artist ->
+                                                    extraPrefs = extraPrefs.copy(blockedArtists = (extraPrefs.blockedArtists + artist).distinct())
+                                                    persist()
+                                                    statusBanner = "Blocked artist: $artist"
+                                                },
                                             )
 
                                             NavTab.DOWNLOADS -> DownloadsScreenView(
@@ -1344,20 +2254,81 @@ private fun SwaraDesktopApp(
                                                 onPlay = ::playFromList,
                                                 onToggleLike = ::toggleLike,
                                                 onDownloadTrack = ::downloadTrack,
-                                                onSaveToPlaylist = { playlistPickerTrack = it }
+                                                onSaveToPlaylist = { playlistPickerTrack = it },
+                                                compactDensity = extraPrefs.listDensityCompact,
+                                                language = language,
+                                                artistImages = artistImages,
+                                                onBlockTrack = { tr ->
+                                                    extraPrefs = extraPrefs.copy(blockedTrackIds = (extraPrefs.blockedTrackIds + tr.id).distinct())
+                                                    persist()
+                                                    statusBanner = "Blocked song: ${tr.title}"
+                                                },
+                                                onBlockArtist = { artist ->
+                                                    extraPrefs = extraPrefs.copy(blockedArtists = (extraPrefs.blockedArtists + artist).distinct())
+                                                    persist()
+                                                    statusBanner = "Blocked artist: $artist"
+                                                },
                                             )
 
-                                            NavTab.HISTORY -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            NavTab.HISTORY -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                                Text(SwaraI18n.t("nav_history", language), color = inkColor, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
-                                                    Text("History", color = inkColor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        if (recentTracks.isNotEmpty()) {
-                                                            SwaraButton("Play All", primaryColor, { playFromList(recentTracks, 0) }, Icons.Rounded.PlayArrow)
-                                                            SwaraOutlinedButton("Clear", inkColor, { recentTracks = emptyList(); persist() })
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .height(36.dp)
+                                                                .clip(CircleShape)
+                                                                .background(if (recentTracks.isNotEmpty()) primaryColor else cardColor)
+                                                                .pointerHoverIcon(if (recentTracks.isNotEmpty()) PointerIcon.Hand else PointerIcon.Default)
+                                                                .clickable(enabled = recentTracks.isNotEmpty()) { playFromList(recentTracks, 0) }
+                                                                .padding(horizontal = 18.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                                Icon(Icons.Rounded.PlayArrow, null, tint = if (recentTracks.isNotEmpty()) Color.White else inkColor.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
+                                                                CenteredText("Play", if (recentTracks.isNotEmpty()) Color.White else inkColor.copy(alpha = 0.45f), 13.sp, FontWeight.Bold)
+                                                            }
+                                                        }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .height(36.dp)
+                                                                .clip(CircleShape)
+                                                                .background(cardColor)
+                                                                .border(1.dp, inkColor.copy(alpha = 0.14f), CircleShape)
+                                                                .pointerHoverIcon(if (recentTracks.isNotEmpty()) PointerIcon.Hand else PointerIcon.Default)
+                                                                .clickable(enabled = recentTracks.isNotEmpty()) { playFromList(recentTracks.shuffled(), 0) }
+                                                                .padding(horizontal = 18.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                                Icon(Icons.Rounded.Shuffle, null, tint = inkColor.copy(alpha = if (recentTracks.isNotEmpty()) 0.9f else 0.45f), modifier = Modifier.size(16.dp))
+                                                                CenteredText("Shuffle", inkColor.copy(alpha = if (recentTracks.isNotEmpty()) 0.9f else 0.45f), 13.sp, FontWeight.SemiBold)
+                                                            }
+                                                        }
+                                                        Text(
+                                                            "${recentTracks.size} tracks  •  newest first",
+                                                            color = inkColor.copy(alpha = 0.68f),
+                                                            fontSize = 12.sp,
+                                                            modifier = Modifier.padding(start = 6.dp)
+                                                        )
+                                                    }
+                                                    if (recentTracks.isNotEmpty()) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .height(34.dp)
+                                                                .clip(CircleShape)
+                                                                .background(cardColor)
+                                                                .border(1.dp, Color(0xFFE55365).copy(alpha = 0.4f), CircleShape)
+                                                                .pointerHoverIcon(PointerIcon.Hand)
+                                                                .clickable { recentTracks = emptyList(); persist() }
+                                                                .padding(horizontal = 16.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            CenteredText("Clear history", Color(0xFFE55365), 12.sp, FontWeight.SemiBold)
                                                         }
                                                     }
                                                 }
@@ -1378,7 +2349,46 @@ private fun SwaraDesktopApp(
                                                         onPlay = ::playFromList,
                                                         onToggleLike = ::toggleLike,
                                                         onDownload = ::downloadTrack,
-                                                        onSaveToPlaylist = { playlistPickerTrack = it }
+                                                        onSaveToPlaylist = { playlistPickerTrack = it },
+                                                        onBlockTrack = { tr ->
+                                                            extraPrefs = extraPrefs.copy(blockedTrackIds = (extraPrefs.blockedTrackIds + tr.id).distinct())
+                                                            persist()
+                                                            statusBanner = "Blocked song: ${tr.title}"
+                                                        },
+                                                        onBlockArtist = { artist ->
+                                                            extraPrefs = extraPrefs.copy(blockedArtists = (extraPrefs.blockedArtists + artist).distinct())
+                                                            persist()
+                                                            statusBanner = "Blocked artist: $artist"
+                                                        },
+                                                        onPlayNext = { tr ->
+                                                            if (queue.isEmpty()) playFromList(listOf(tr), 0)
+                                                            else {
+                                                                val insertAt = (currentIndex + 1).coerceIn(0, queue.size)
+                                                                queue = queue.toMutableList().apply { add(insertAt, tr) }
+                                                                statusBanner = "Playing next: ${tr.title}"
+                                                            }
+                                                        },
+                                                        onAddToQueue = { tr ->
+                                                            queue = queue + tr
+                                                            statusBanner = "Added to queue: ${tr.title}"
+                                                        },
+                                                        onStartRadio = { tr ->
+                                                            scope.launch {
+                                                                statusBanner = "Starting radio from ${tr.title}..."
+                                                                val rel = runCatching { filterTracksByPrefs(ytClient.searchTracks("${tr.title} ${tr.artist} mix", language, country)) }.getOrDefault(emptyList())
+                                                                val radioQueue = (listOf(tr) + rel.filterNot { it.id == tr.id }).distinctBy { it.id }
+                                                                playFromList(radioQueue, 0)
+                                                            }
+                                                        },
+                                                        onViewArtist = { art -> selectedArtistName = art },
+                                                        onCopyLink = { tr ->
+                                                            runCatching {
+                                                                val sel = java.awt.datatransfer.StringSelection("https://music.youtube.com/watch?v=${tr.id}")
+                                                                java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, null)
+                                                                statusBanner = "Copied link: ${tr.title}"
+                                                            }
+                                                        },
+                                                        compactDensity = extraPrefs.listDensityCompact,
                                                     )
                                                 }
                                             }
@@ -1395,6 +2405,84 @@ private fun SwaraDesktopApp(
                                                     inkColor = inkColor,
                                                     onPlay = ::playFromList,
                                                     onToggleLike = ::toggleLike,
+                                                    onAddToQueue = { tracks ->
+                                                        queue = queue + tracks.filter { t -> queue.none { it.id == t.id } }
+                                                        statusBanner = "Added ${tracks.size} tracks to Queue"
+                                                    },
+                                                    onDownloadAll = { tracks ->
+                                                        tracks.filter { t -> downloadedTracks.none { it.id == t.id } }.forEach(::downloadTrack)
+                                                    },
+                                                    onEditCover = { id ->
+                                                        val fd = FileDialog(null as Frame?, "Choose Playlist Cover Image", FileDialog.LOAD)
+                                                        fd.setFilenameFilter { _, name ->
+                                                            val low = name.lowercase()
+                                                            low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp")
+                                                        }
+                                                        fd.isVisible = true
+                                                        val dir = fd.directory
+                                                        val file = fd.file
+                                                        if (dir != null && file != null) {
+                                                            val path = File(dir, file).absolutePath
+                                                            playlists = playlists.map { if (it.id == id) it.copy(customCoverPath = path) else it }
+                                                            persist()
+                                                            statusBanner = "Playlist cover updated"
+                                                        }
+                                                    },
+                                                    onResetCover = { id ->
+                                                        playlists = playlists.map { if (it.id == id) it.copy(customCoverPath = "") else it }
+                                                        persist()
+                                                        statusBanner = "Playlist cover reset"
+                                                    },
+                                                    onRenamePlaylist = { id, newName ->
+                                                        val clean = newName.trim()
+                                                        if (clean.isNotEmpty()) {
+                                                            playlists = playlists.map { if (it.id == id) it.copy(name = clean) else it }
+                                                            persist()
+                                                        }
+                                                    },
+                                                    onSortPlaylist = { id, mode ->
+                                                        playlists = playlists.map { p ->
+                                                            if (p.id != id) p else {
+                                                                val sorted = when (mode) {
+                                                                    "title" -> p.tracks.sortedBy { it.title.lowercase() }
+                                                                    "artist" -> p.tracks.sortedBy { it.artist.lowercase() }
+                                                                    else -> p.tracks
+                                                                }
+                                                                p.copy(tracks = sorted)
+                                                            }
+                                                        }
+                                                        persist()
+                                                    },
+                                                    onRemoveTrack = { id, trackId ->
+                                                        playlists = playlists.map { p -> if (p.id == id) p.copy(tracks = p.tracks.filterNot { it.id == trackId }) else p }
+                                                        persist()
+                                                    },
+                                                    onMoveTrack = { plId, fromIdx, toIdx ->
+                                                        playlists = playlists.map {
+                                                            if (it.id == plId && fromIdx in it.tracks.indices && toIdx in it.tracks.indices) {
+                                                                val mutable = it.tracks.toMutableList()
+                                                                val item = mutable.removeAt(fromIdx)
+                                                                mutable.add(toIdx, item)
+                                                                it.copy(tracks = mutable)
+                                                            } else it
+                                                        }
+                                                        persist()
+                                                    },
+                                                    onExportM3u = { expPl ->
+                                                        val fd = FileDialog(null as Frame?, "Export Playlist (.m3u)", FileDialog.SAVE)
+                                                        fd.file = "${expPl.name.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.m3u"
+                                                        fd.isVisible = true
+                                                        val dir = fd.directory
+                                                        val fName = fd.file
+                                                        if (dir != null && fName != null) {
+                                                            runCatching {
+                                                                File(dir, fName).writeText(SwaraScrobbler.buildM3uPlaylist(expPl.tracks))
+                                                                statusBanner = "Exported ${expPl.name} to $fName"
+                                                            }.onFailure { err ->
+                                                                errorMsg = "Export failed: ${err.message}"
+                                                            }
+                                                        }
+                                                    },
                                                     onDeletePlaylist = { id ->
                                                         playlists = playlists.filterNot { it.id == id }
                                                         persist()
@@ -1404,6 +2492,7 @@ private fun SwaraDesktopApp(
                                             }
 
                                             NavTab.CONNECT -> ConnectAndroidView(
+                                                syncCode = extraPrefs.syncCode.ifBlank { DesktopStorage.generateSyncCode() },
                                                 listenCode = listenCode,
                                                 listenStatus = listenStatus,
                                                 joinInput = joinInput,
@@ -1411,6 +2500,12 @@ private fun SwaraDesktopApp(
                                                 primaryColor = primaryColor,
                                                 cardColor = cardColor,
                                                 inkColor = inkColor,
+                                                onRegenerateSyncCode = {
+                                                    val nextCode = DesktopStorage.generateSyncCode()
+                                                    extraPrefs = extraPrefs.copy(syncCode = nextCode)
+                                                    persist()
+                                                    statusBanner = "Generated new private Sync QR: $nextCode"
+                                                },
                                                 onJoinInputChange = { joinInput = it.uppercase() },
                                                 onCreateRoom = {
                                                     listenSync.createRoom()
@@ -1456,24 +2551,33 @@ private fun SwaraDesktopApp(
                                                 recentTracks = recentTracks,
                                                 songCounts = songCounts,
                                                 artistCounts = artistCounts,
+                                                artistImages = artistImages,
+                                                dailyPlayCounts = extraPrefs.dailyPlayCounts,
                                                 primaryColor = primaryColor,
                                                 cardColor = cardColor,
                                                 inkColor = inkColor,
-                                                onPlay = ::playFromList
+                                                onPlay = ::playFromList,
+                                                onOpenArtist = { art -> selectedArtistName = art }
                                             )
 
-                                            NavTab.SETTINGS -> SettingsView(
-                                                themeMode = themeMode,
-                                                accentId = accentId,
-                                                audioQuality = audioQuality,
-                                                country = country,
-                                                language = language,
+                                            NavTab.SETTINGS -> DesktopSettingsView(
+                                                state = extraPrefs.copy(
+                                                    likedTracks = likedTracks,
+                                                    recentTracks = recentTracks,
+                                                    downloadedTracks = downloadedTracks,
+                                                    localTracks = localTracks,
+                                                    themeMode = themeMode,
+                                                    accentId = accentId,
+                                                    audioQuality = audioQuality,
+                                                    country = country,
+                                                    language = language,
+                                                    romanizeLyrics = romanizeLyrics,
+                                                ),
                                                 soundStyle = soundStyle,
                                                 eqPreset = eqPreset,
                                                 sleepRemainingSec = sleepRemainingSec,
                                                 dynamicIslandEnabled = islandState.enabled,
                                                 dynamicArtColorEnabled = dynamicArtColorEnabled,
-                                                romanizeLyrics = romanizeLyrics,
                                                 discordRpcEnabled = discordRpcEnabled,
                                                 listenBrainzToken = listenBrainzToken,
                                                 hideExplicit = hideExplicit,
@@ -1485,20 +2589,38 @@ private fun SwaraDesktopApp(
                                                 stopAfterThisTrack = stopAfterThisTrack,
                                                 sourceModules = sourceModules,
                                                 downloadsBytes = DesktopStorage.downloadsTotalBytes(),
+                                                recentSearchCount = searchSuggestions.size,
                                                 primaryColor = primaryColor,
                                                 cardColor = cardColor,
                                                 inkColor = inkColor,
-                                                onThemeChange = { themeMode = it; persist() },
-                                                onAccentChange = { accentId = it; persist() },
-                                                onQualityChange = { audioQuality = it; persist() },
-                                                onCountryChange = { country = it; persist(); loadHome(it, language) },
-                                                onLanguageChange = { language = it; persist(); loadHome(country, it) },
+                                                onUpdateState = { transform ->
+                                                    val next = transform(
+                                                        extraPrefs.copy(
+                                                            themeMode = themeMode,
+                                                            accentId = accentId,
+                                                            audioQuality = audioQuality,
+                                                            country = country,
+                                                            language = language,
+                                                            romanizeLyrics = romanizeLyrics,
+                                                        )
+                                                    )
+                                                    extraPrefs = next
+                                                    themeMode = next.themeMode
+                                                    accentId = next.accentId
+                                                    audioQuality = next.audioQuality
+                                                    country = next.country
+                                                    language = next.language
+                                                    romanizeLyrics = next.romanizeLyrics
+                                                    persist()
+                                                },
+                                                onCountryChange = { country = it; persist(); loadHome(it, language, force = true) },
+                                                onLanguageChange = { language = it; persist(); loadHome(country, it, force = true) },
+                                                onPlaybackSpeedChange = { sp -> audioPlayer.setRate(sp.toDouble()) },
                                                 onOpenEq = { showEqDialog = true },
                                                 onOpenSoundStyle = { showSoundStyleDialog = true },
                                                 onToggleDynamicIsland = { islandState.enabled = !islandState.enabled },
-                                                onToggleDynamicArtColor = { dynamicArtColorEnabled = !dynamicArtColorEnabled },
-                                                onToggleRomanize = { romanizeLyrics = !romanizeLyrics; persist() },
-                                                onToggleDiscordRpc = { discordRpcEnabled = !discordRpcEnabled },
+                                                onToggleDynamicArtColor = { dynamicArtColorEnabled = !dynamicArtColorEnabled; persist() },
+                                                onToggleDiscordRpc = { discordRpcEnabled = !discordRpcEnabled; persist() },
                                                 onSaveListenBrainzToken = { tok ->
                                                     listenBrainzToken = tok.trim()
                                                     SwaraCredentialVault.saveEntry("listenbrainz_token", listenBrainzToken)
@@ -1510,8 +2632,8 @@ private fun SwaraDesktopApp(
                                                         withContext(Dispatchers.Main) { statusBanner = "Flushed $n offline scrobbles" }
                                                     }
                                                 },
-                                                onToggleHideExplicit = { hideExplicit = !hideExplicit },
-                                                onToggleHideAi = { hideAiTracks = !hideAiTracks },
+                                                onToggleHideExplicit = { hideExplicit = !hideExplicit; persist() },
+                                                onToggleHideAi = { hideAiTracks = !hideAiTracks; persist() },
                                                 onSelectAudioDevice = { dev ->
                                                     selectedAudioDevice = dev
                                                     audioPlayer.setPreferredOutputDevice(dev)
@@ -1520,10 +2642,12 @@ private fun SwaraDesktopApp(
                                                 onToggleBitPerfect = {
                                                     bitPerfectEnabled = !bitPerfectEnabled
                                                     audioPlayer.setBitPerfectEnabled(bitPerfectEnabled)
+                                                    persist()
                                                 },
                                                 onToggleSkipSilence = {
                                                     skipSilenceEnabled = !skipSilenceEnabled
                                                     audioPlayer.setSkipSilenceEnabled(skipSilenceEnabled)
+                                                    persist()
                                                 },
                                                 onToggleStopAfterTrack = { stopAfterThisTrack = !stopAfterThisTrack },
                                                 onAddSourceModule = { name, url ->
@@ -1541,7 +2665,7 @@ private fun SwaraDesktopApp(
                                                     SwaraSourceModules.save(sourceModules)
                                                 },
                                                 onTestSourceModule = { id ->
-                                                    val mod = sourceModules.firstOrNull { it.id == id } ?: return@SettingsView
+                                                    val mod = sourceModules.firstOrNull { it.id == id } ?: return@DesktopSettingsView
                                                     scope.launch(Dispatchers.IO) {
                                                         val st = SwaraSourceModules.healthCheck(mod)
                                                         withContext(Dispatchers.Main) {
@@ -1557,15 +2681,28 @@ private fun SwaraDesktopApp(
                                                 onScanLocalFolder = ::scanLocalFolder,
                                                 onExportBackup = ::exportBackupJson,
                                                 onRestoreBackup = ::restoreBackupJson,
+                                                onOpenQrSync = { activeTab = NavTab.CONNECT },
                                                 onCycleSleep = {
-                                                    val mins = when {
-                                                        sleepRemainingSec <= 0 -> 15
-                                                        sleepRemainingSec <= 15 * 60 -> 30
-                                                        sleepRemainingSec <= 30 * 60 -> 45
-                                                        sleepRemainingSec <= 45 * 60 -> 60
-                                                        else -> 0
+                                                    if (extraPrefs.sleepAtEndOfTrack) {
+                                                        extraPrefs = extraPrefs.copy(sleepAtEndOfTrack = false)
+                                                        sleepRemainingSec = 0
+                                                        persist()
+                                                        statusBanner = "Sleep timer off"
+                                                    } else if (sleepRemainingSec >= 60 * 60) {
+                                                        sleepRemainingSec = 0
+                                                        extraPrefs = extraPrefs.copy(sleepAtEndOfTrack = true)
+                                                        persist()
+                                                        statusBanner = "Sleep timer: End of track"
+                                                    } else {
+                                                        val mins = when {
+                                                            sleepRemainingSec <= 0 -> 15
+                                                            sleepRemainingSec <= 15 * 60 -> 30
+                                                            sleepRemainingSec <= 30 * 60 -> 45
+                                                            else -> 60
+                                                        }
+                                                        sleepRemainingSec = mins * 60
+                                                        statusBanner = "Sleep timer: ${mins}m"
                                                     }
-                                                    sleepRemainingSec = mins * 60
                                                 },
                                                 onClearDownloads = {
                                                     DesktopStorage.clearDownloads()
@@ -1577,6 +2714,106 @@ private fun SwaraDesktopApp(
                                                     recentTracks = emptyList()
                                                     persist()
                                                     statusBanner = "Cleared listening history"
+                                                },
+                                                onClearSearchHistory = {
+                                                    searchSuggestions = emptyList()
+                                                    persist()
+                                                    statusBanner = "Search history cleared"
+                                                },
+                                                onClearImageCache = {
+                                                    artworkCache.clear()
+                                                    statusBanner = "Image artwork cache cleared"
+                                                },
+                                                imageCacheMb = artworkCache.size * 0.18,
+                                                onImportPlaylistUrl = {
+                                                    importError = null
+                                                    showImportPlaylistDialog = true
+                                                },
+                                                onImportPlaylistFile = {
+                                                    val fd = FileDialog(null as Frame?, "Import Playlist File (.m3u, .csv, .json)", FileDialog.LOAD)
+                                                    fd.isVisible = true
+                                                    val dir = fd.directory
+                                                    val file = fd.file
+                                                    if (dir != null && file != null) {
+                                                        val f = File(dir, file)
+                                                        scope.launch(Dispatchers.IO) {
+                                                            runCatching {
+                                                                val lines = f.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+                                                                val queries = lines.mapNotNull { ln ->
+                                                                    val parts = ln.split(",", " - ", limit = 2)
+                                                                    val q = parts.joinToString(" ").trim()
+                                                                    q.takeIf { it.isNotBlank() }
+                                                                }
+                                                                val resolved = ytClient.resolveQueriesToTracks(queries, language, country)
+                                                                withContext(Dispatchers.Main) {
+                                                                    if (resolved.isNotEmpty()) {
+                                                                        val newPl = DesktopPlaylist("pl_${System.currentTimeMillis()}", f.nameWithoutExtension, resolved)
+                                                                        playlists = playlists + newPl
+                                                                        persist()
+                                                                        statusBanner = "Imported playlist '${newPl.name}' (${resolved.size} tracks)"
+                                                                        DesktopStorage.appendLog("Imported playlist file ${f.name}: ${resolved.size} tracks", extraPrefs.diagnosticLogging)
+                                                                    } else {
+                                                                        statusBanner = "No matching tracks found in ${f.name}"
+                                                                    }
+                                                                }
+                                                            }.onFailure { err ->
+                                                                withContext(Dispatchers.Main) { statusBanner = "Import failed: ${err.message}" }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                onCheckUpdates = {
+                                                    scope.launch(Dispatchers.IO) {
+                                                        val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.0")
+                                                        withContext(Dispatchers.Main) {
+                                                            if (upd != null) {
+                                                                updateStatusText = "Update available: Swara v${upd.version}"
+                                                                availableUpdate = upd
+                                                            } else {
+                                                                updateStatusText = "Swara Desktop 1.0.0 (Up to date)"
+                                                                if (extraPrefs.updateNotifications) statusBanner = updateStatusText
+                                                            }
+                                                            DesktopStorage.appendLog("Update check: $updateStatusText", extraPrefs.diagnosticLogging)
+                                                        }
+                                                    }
+                                                },
+                                                updateStatusText = updateStatusText,
+                                                automixEnabled = automixEnabled,
+                                                onToggleAutomix = {
+                                                    automixEnabled = !automixEnabled
+                                                    audioPlayer.setAutomixEnabled(automixEnabled)
+                                                    audioPlayer.setCrossfadeSeconds(if (automixEnabled) 5.coerceAtLeast(crossfadeSec) else crossfadeSec)
+                                                    persist()
+                                                },
+                                                webDavConfig = webDavConfig,
+                                                onSaveWebDav = { cfg ->
+                                                    webDavConfig = cfg
+                                                    SwaraWebDavSource.saveConfig(cfg)
+                                                    statusBanner = if (cfg.enabled) "WebDAV server saved" else "WebDAV disabled"
+                                                },
+                                                dlnaDevices = dlnaDevices,
+                                                onScanDlna = {
+                                                    scope.launch {
+                                                        statusBanner = "Scanning Wi-Fi/LAN for DLNA devices..."
+                                                        dlnaDevices = SwaraDesktopCastManager.discoverDlnaRenderers()
+                                                        statusBanner = if (dlnaDevices.isEmpty()) "No DLNA/UPnP devices found" else "Found ${dlnaDevices.size} DLNA device(s)"
+                                                    }
+                                                },
+                                                onCastToDlna = { dev ->
+                                                    val tr = currentTrack
+                                                    if (tr == null) {
+                                                        statusBanner = "Play a track first to cast"
+                                                    } else {
+                                                        scope.launch {
+                                                            val res = ytClient.resolveAudioUrl(tr.id, audioQuality)
+                                                            res.onSuccess { u ->
+                                                                val castRes = SwaraDesktopCastManager.castStreamToDlna(dev, u, tr.title, tr.artist)
+                                                                statusBanner = castRes.getOrElse { "Cast failed: ${it.message}" }
+                                                            }.onFailure {
+                                                                statusBanner = "Cast failed: ${it.message}"
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             )
                                         }
@@ -1648,13 +2885,17 @@ private fun SwaraDesktopApp(
                         ) {
                             val track = currentTrack
                             if (track != null) {
-                                val bmp = rememberArtwork(track.artworkUrl, track.id)
+                                val resolvedArt = track.artworkUrl.ifBlank { "https://i.ytimg.com/vi/${track.id}/hqdefault.jpg" }
                                 Box(
                                     modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(cardColor),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    else Icon(Icons.Rounded.MusicNote, null, tint = inkColor.copy(alpha = 0.45f), modifier = Modifier.size(20.dp))
+                                    Coil3AsyncImage(
+                                        model = resolvedArt,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     CenteredText(track.title, color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -1685,7 +2926,13 @@ private fun SwaraDesktopApp(
                                 IconButton(onClick = { shuffleEnabled = !shuffleEnabled }, modifier = Modifier.size(28.dp)) {
                                     Icon(Icons.Rounded.Shuffle, null, tint = if (shuffleEnabled) primaryColor else inkColor.copy(alpha = 0.65f), modifier = Modifier.size(17.dp))
                                 }
-                                IconButton(onClick = { if (queue.isNotEmpty()) playFromList(queue, (currentIndex - 1 + queue.size) % queue.size) }, modifier = Modifier.size(28.dp)) {
+                                IconButton(onClick = {
+                                    if (extraPrefs.prevRestartsAfterSec > 0 && posMs > extraPrefs.prevRestartsAfterSec * 1000L) {
+                                        audioPlayer.seekToMs(0L)
+                                    } else if (queue.isNotEmpty()) {
+                                        playFromList(queue, (currentIndex - 1 + queue.size) % queue.size)
+                                    }
+                                }, modifier = Modifier.size(28.dp)) {
                                     Icon(Icons.Rounded.SkipPrevious, null, tint = inkColor, modifier = Modifier.size(20.dp))
                                 }
                                 val btnScale by animateFloatAsState(if (isPlaying) 1.06f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
@@ -1706,11 +2953,16 @@ private fun SwaraDesktopApp(
                                         Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = playIconTint, modifier = Modifier.size(20.dp))
                                     }
                                 }
-                                IconButton(onClick = { playNext() }, modifier = Modifier.size(28.dp)) {
+                                IconButton(onClick = { playNext(forceNext = true) }, modifier = Modifier.size(28.dp)) {
                                     Icon(Icons.Rounded.SkipNext, null, tint = inkColor, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = { repeatEnabled = !repeatEnabled }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.Repeat, null, tint = if (repeatEnabled) primaryColor else inkColor.copy(alpha = 0.65f), modifier = Modifier.size(17.dp))
+                                IconButton(onClick = { repeatMode = (repeatMode + 1) % 3 }, modifier = Modifier.size(28.dp)) {
+                                    Icon(
+                                        if (repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                        null,
+                                        tint = if (repeatMode > 0) primaryColor else inkColor.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(17.dp)
+                                    )
                                 }
                             }
 
@@ -1720,38 +2972,53 @@ private fun SwaraDesktopApp(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CenteredText(formatMs(posMs), color = inkColor.copy(alpha = 0.65f), fontSize = 11.sp)
-                                SwaraWavySeekbar(
-                                    progress = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
-                                    isPlaying = isPlaying,
-                                    activeColor = if (isLight) primaryColor else Color.White,
-                                    trackColor = inkColor.copy(alpha = 0.2f),
-                                    onSeekFraction = { frac ->
-                                        if (durationMs > 0L) {
-                                            val target = (frac * durationMs).toLong()
-                                            posMs = target
-                                            audioPlayer.seekToMs(target)
-                                            if (listenIsHost) listenSync.broadcastState(currentTrack, target, isPlaying)
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                if (extraPrefs.squigglySeekbar) {
+                                    SwaraWavySeekbar(
+                                        progress = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                                        isPlaying = isPlaying,
+                                        activeColor = if (isLight) primaryColor else Color.White,
+                                        trackColor = inkColor.copy(alpha = 0.2f),
+                                        onSeekFraction = { frac ->
+                                            if (durationMs > 0L) {
+                                                val target = (frac * durationMs).toLong()
+                                                posMs = target
+                                                audioPlayer.seekToMs(target)
+                                                if (listenIsHost) listenSync.broadcastState(currentTrack, target, isPlaying)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    SwaraThinSlider(
+                                        value = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                                        activeColor = if (isLight) primaryColor else Color.White,
+                                        trackColor = inkColor.copy(alpha = 0.2f),
+                                        onValueChange = { frac ->
+                                            if (durationMs > 0L) {
+                                                val target = (frac * durationMs).toLong()
+                                                posMs = target
+                                                audioPlayer.seekToMs(target)
+                                                if (listenIsHost) listenSync.broadcastState(currentTrack, target, isPlaying)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                                 CenteredText(formatMs(durationMs), color = inkColor.copy(alpha = 0.65f), fontSize = 11.sp)
                             }
                         }
 
                     Row(
-                        modifier = Modifier.width(300.dp),
+                        modifier = Modifier.width(260.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        var showMoreMenu by remember { mutableStateOf(false) }
                         SwaraTooltipIconButton("Lyrics (Lirik)", { if (currentTrack != null) showFullLyrics = !showFullLyrics }) {
                             Icon(Icons.Rounded.Mic, "Lyrics", tint = if (showFullLyrics) primaryColor else inkColor.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
                         }
                         SwaraTooltipIconButton("Queue & Riwayat", { showLyrics = !showLyrics }) {
                             Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue & Recently Played", tint = if (showLyrics) primaryColor else inkColor.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
-                        }
-                        SwaraTooltipIconButton("Audio Pipeline & Output Device", { showPipelineStatsDialog = true }) {
-                            Icon(Icons.Rounded.SpeakerGroup, "Audio Pipeline & Device", tint = if (pipelineStats.isLossless) primaryColor else inkColor.copy(alpha = 0.72f), modifier = Modifier.size(17.dp))
                         }
                         SwaraTooltipIconButton(if (isMuted || volume == 0f) "Unmute" else "Mute", {
                             isMuted = !isMuted
@@ -1775,11 +3042,53 @@ private fun SwaraDesktopApp(
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        SwaraTooltipIconButton("Dynamic Island (Floating Widget)", { islandState.enabled = !islandState.enabled }) {
-                            Icon(Icons.Rounded.PictureInPictureAlt, "Dynamic Island", tint = if (islandState.enabled) primaryColor else inkColor.copy(alpha = 0.55f), modifier = Modifier.size(17.dp))
-                        }
-                        SwaraTooltipIconButton("Fullscreen Now Playing", { if (currentTrack != null) showNowPlaying = !showNowPlaying }) {
-                            Icon(Icons.Rounded.Fullscreen, "Fullscreen Now Playing", tint = inkColor.copy(alpha = 0.72f), modifier = Modifier.size(19.dp))
+                        Box {
+                            IconButton(
+                                onClick = { showMoreMenu = true },
+                                modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand)
+                            ) {
+                                Icon(Icons.Rounded.MoreVert, "More Options", tint = inkColor.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                                containerColor = cardColor
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Device Connect", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Rounded.Devices, null, tint = inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp)) },
+                                    onClick = { showMoreMenu = false; activeTab = NavTab.CONNECT }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Play on TVs and speakers", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Rounded.Cast, null, tint = inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showDlnaDialog = true
+                                        scope.launch { dlnaDevices = SwaraDesktopCastManager.discoverDlnaRenderers(2500) }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Audio Signal Pipeline", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp)) },
+                                    onClick = { showMoreMenu = false; showPipelineStatsDialog = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Video viewer", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp)) },
+                                    onClick = { showMoreMenu = false; if (currentTrack != null) showNowPlaying = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (islandState.enabled) "Hide miniplayer" else "Open miniplayer", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, null, tint = if (islandState.enabled) primaryColor else inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp)) },
+                                    onClick = { showMoreMenu = false; islandState.enabled = !islandState.enabled }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Fullscreen", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Rounded.Fullscreen, null, tint = inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp)) },
+                                    onClick = { showMoreMenu = false; onToggleMaximize() }
+                                )
+                            }
                         }
                     }
                     }
@@ -1798,6 +3107,15 @@ private fun SwaraDesktopApp(
                         lyrics = lyrics,
                         posMs = posMs,
                         romanizeLyrics = romanizeLyrics,
+                        lyricsTextSize = extraPrefs.lyricsTextSize,
+                        lyricsLineSpacing = extraPrefs.lyricsLineSpacing,
+                        lyricsOffsetMs = extraPrefs.lyricsOffsetMs,
+                        autoScrollLyrics = extraPrefs.autoScrollLyrics,
+                        tapLyricsToSeek = extraPrefs.tapLyricsToSeek,
+                        blurInactiveLines = extraPrefs.lyricsBlurInactive,
+                        lyricsProgressiveBlur = extraPrefs.lyricsProgressiveBlur,
+                        lyricsAlignment = extraPrefs.lyricsAlignment,
+                        lyricsActiveAlignment = extraPrefs.lyricsActiveAlignment,
                         primaryColor = primaryColor,
                         onClose = { showFullLyrics = false },
                         onSeekMs = { audioPlayer.seekToMs(it) }
@@ -1829,7 +3147,49 @@ private fun SwaraDesktopApp(
                         onSeekMs = { audioPlayer.seekToMs(it) },
                         onPlayQueueIdx = { idx -> playFromList(queue, idx) },
                         onOpenEq = { showEqDialog = true },
-                        onOpenSoundStyle = { showSoundStyleDialog = true }
+                        onOpenSoundStyle = { showSoundStyleDialog = true },
+                        isLiked = likedTracks.any { it.id == tr.id },
+                        isDownloaded = downloadedTracks.any { it.id == tr.id },
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        lyricsOffsetMs = extraPrefs.lyricsOffsetMs,
+                        romanizeLyrics = romanizeLyrics,
+                        translateLyrics = extraPrefs.translateLyrics,
+                        onToggleLike = { toggleLike(tr) },
+                        onDownload = { downloadTrack(tr) },
+                        onToggleShuffle = { shuffleEnabled = !shuffleEnabled },
+                        onCycleRepeat = { repeatMode = (repeatMode + 1) % 3 },
+                        onCopyLink = {
+                            runCatching {
+                                val sel = java.awt.datatransfer.StringSelection("https://music.youtube.com/watch?v=${tr.id}")
+                                java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, null)
+                                statusBanner = "Copied link: ${tr.title}"
+                            }
+                        },
+                        onOpenDlna = {
+                            showDlnaDialog = true
+                            scope.launch { dlnaDevices = SwaraDesktopCastManager.discoverDlnaRenderers(2500) }
+                        },
+                        onRemoveQueueIdx = { idx ->
+                            if (idx in queue.indices && queue.size > 1) {
+                                val mutable = queue.toMutableList()
+                                mutable.removeAt(idx)
+                                queue = mutable
+                                if (currentIndex >= queue.size) currentIndex = queue.lastIndex
+                            }
+                        },
+                        onAdjustLyricsOffset = { nextOff ->
+                            extraPrefs = extraPrefs.copy(lyricsOffsetMs = nextOff.coerceIn(-5000, 5000))
+                            persist()
+                        },
+                        onToggleRomanize = {
+                            romanizeLyrics = !romanizeLyrics
+                            persist()
+                        },
+                        onToggleTranslate = {
+                            extraPrefs = extraPrefs.copy(translateLyrics = !extraPrefs.translateLyrics)
+                            persist()
+                        },
                     )
                 }
             }
@@ -1876,6 +3236,67 @@ private fun SwaraDesktopApp(
                 )
             }
 
+            selectedArtistName?.let { artistName ->
+                var artistTracks by remember(artistName) { mutableStateOf<List<DesktopTrack>>(emptyList()) }
+                var artistLoading by remember(artistName) { mutableStateOf(true) }
+                LaunchedEffect(artistName) {
+                    artistLoading = true
+                    artistTracks = runCatching { filterTracksByPrefs(ytClient.searchTracks(artistName, language, country)) }.getOrDefault(emptyList())
+                    artistLoading = false
+                }
+                val isFollowed = followedArtists.any { it.equals(artistName, ignoreCase = true) }
+                val artPhoto = artistImages[artistName].orEmpty()
+                val artBmp = if (artPhoto.isNotBlank()) rememberArtwork(artPhoto, "artist_$artistName") else null
+                AlertDialog(
+                    onDismissRequest = { selectedArtistName = null },
+                    containerColor = cardColor,
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(52.dp).clip(CircleShape).background(primaryColor.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                                if (artBmp != null) Image(artBmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                else Icon(Icons.Rounded.Person, null, tint = inkColor, modifier = Modifier.size(26.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(artistName, color = inkColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text("${artistTracks.size} tracks", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
+                            }
+                            SwaraOutlinedButton(if (isFollowed) "Following" else "Follow", if (isFollowed) primaryColor else inkColor, onClick = {
+                                followedArtists = if (isFollowed) followedArtists.filterNot { it.equals(artistName, ignoreCase = true) } else (followedArtists + artistName).distinct()
+                                persist()
+                            })
+                        }
+                    },
+                    text = {
+                        Column(Modifier.width(520.dp).heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SwaraButton("Play All", primaryColor, onClick = { if (artistTracks.isNotEmpty()) playFromList(artistTracks, 0) }, icon = Icons.Rounded.PlayArrow)
+                                SwaraOutlinedButton("Shuffle", inkColor, onClick = { if (artistTracks.isNotEmpty()) playFromList(artistTracks.shuffled(), 0) }, icon = Icons.Rounded.Shuffle)
+                            }
+                            if (artistLoading) {
+                                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = primaryColor) }
+                            } else {
+                                TrackListView(
+                                    tracks = artistTracks,
+                                    currentTrack = currentTrack,
+                                    isPlaying = isPlaying,
+                                    likedTracks = likedTracks,
+                                    downloadedIds = downloadedTracks.map { it.id }.toSet(),
+                                    primaryColor = primaryColor,
+                                    cardColor = cardColor,
+                                    inkColor = inkColor,
+                                    onPlay = ::playFromList,
+                                    onToggleLike = ::toggleLike,
+                                    onDownload = ::downloadTrack,
+                                    onSaveToPlaylist = { playlistPickerTrack = it },
+                                    compactDensity = true,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { selectedArtistName = null }) { Text("Close", color = inkColor) } }
+                )
+            }
+
             // Equalizer Dialog (10-band + Crossfade + ReplayGain)
             if (showEqDialog) {
                 AlertDialog(
@@ -1885,7 +3306,7 @@ private fun SwaraDesktopApp(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                DESKTOP_EQ_PRESETS.keys.take(4).forEach { name ->
+                                DESKTOP_EQ_PRESETS.keys.take(5).forEach { name ->
                                     SwaraChip(name, eqPreset == name, primaryColor, bgColor, inkColor, onClick = {
                                         eqPreset = name
                                         eqBands = DESKTOP_EQ_PRESETS[name] ?: eqBands
@@ -1894,7 +3315,7 @@ private fun SwaraDesktopApp(
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                DESKTOP_EQ_PRESETS.keys.drop(4).forEach { name ->
+                                DESKTOP_EQ_PRESETS.keys.drop(5).forEach { name ->
                                     SwaraChip(name, eqPreset == name, primaryColor, bgColor, inkColor, onClick = {
                                         eqPreset = name
                                         eqBands = DESKTOP_EQ_PRESETS[name] ?: eqBands
@@ -1927,6 +3348,7 @@ private fun SwaraDesktopApp(
                                     onValueChange = {
                                         crossfadeSec = it.toInt()
                                         audioPlayer.setCrossfadeSeconds(crossfadeSec)
+                                        persist()
                                     },
                                     modifier = Modifier.weight(1f).height(18.dp)
                                 )
@@ -1936,6 +3358,59 @@ private fun SwaraDesktopApp(
                                 Switch(checked = replayGainEnabled, onCheckedChange = {
                                     replayGainEnabled = it
                                     audioPlayer.setReplayGainEnabled(it)
+                                    persist()
+                                })
+                            }
+                            var newPresetName by remember { mutableStateOf("") }
+                            val customPresets = remember(extraPrefs.customEqPresetsJson) {
+                                runCatching {
+                                    val obj = org.json.JSONObject(extraPrefs.customEqPresetsJson)
+                                    buildMap {
+                                        obj.keys().forEach { k ->
+                                            val arr = obj.optJSONArray(k)
+                                            if (arr != null) put(k, (0 until arr.length()).map { arr.optDouble(it, 0.0).toFloat() })
+                                        }
+                                    }
+                                }.getOrDefault(emptyMap())
+                            }
+                            if (customPresets.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                    customPresets.forEach { (cName, cBands) ->
+                                        SwaraChip("$cName ×", eqPreset == cName, primaryColor, bgColor, inkColor, onClick = {
+                                            if (eqPreset == cName) {
+                                                val next = customPresets - cName
+                                                val obj = org.json.JSONObject()
+                                                next.forEach { (k, v) -> obj.put(k, org.json.JSONArray(v)) }
+                                                extraPrefs = extraPrefs.copy(customEqPresetsJson = obj.toString())
+                                                persist()
+                                            } else {
+                                                eqPreset = cName
+                                                eqBands = cBands
+                                                audioPlayer.setEqualizer(eqBands)
+                                            }
+                                        })
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = newPresetName,
+                                    onValueChange = { newPresetName = it },
+                                    placeholder = { Text("Custom preset name...") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SwaraOutlinedButton("Save", primaryColor, onClick = {
+                                    val clean = newPresetName.trim()
+                                    if (clean.isNotEmpty()) {
+                                        val next = customPresets + (clean to eqBands)
+                                        val obj = org.json.JSONObject()
+                                        next.forEach { (k, v) -> obj.put(k, org.json.JSONArray(v)) }
+                                        eqPreset = clean
+                                        extraPrefs = extraPrefs.copy(customEqPresetsJson = obj.toString())
+                                        newPresetName = ""
+                                        persist()
+                                    }
                                 })
                             }
                         }
@@ -1944,20 +3419,24 @@ private fun SwaraDesktopApp(
                 )
             }
 
-            // Sound Style & Speed Dialog
+            // Sound Style & Speed Dialog (all 10 Android presets + 8D spatial + Room Reverb)
             if (showSoundStyleDialog) {
                 val styles = listOf(
                     "Normal" to 1.0f,
                     "Sped up" to 1.25f,
-                    "Slowed" to 0.85f,
+                    "Slowed + reverb" to 0.85f,
                     "Nightcore" to 1.35f,
                     "Lo-fi" to 0.94f,
+                    "8D" to 1.0f,
+                    "Konser" to 1.0f,
+                    "Bass Heavy" to 1.0f,
                     "Vaporwave" to 0.78f,
+                    "Vokal / Podcast" to 1.05f,
                 )
                 AlertDialog(
                     onDismissRequest = { showSoundStyleDialog = false },
                     containerColor = cardColor,
-                    title = { Text("Sound Style & Speed", color = inkColor) },
+                    title = { Text("Sound Style, Reverb & Speed", color = inkColor) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             styles.chunked(3).forEach { row ->
@@ -1967,6 +3446,16 @@ private fun SwaraDesktopApp(
                                             soundStyle = name
                                             playbackRate = rate
                                             audioPlayer.setRate(rate.toDouble())
+                                            audioPlayer.setSpatial8D(name == "8D")
+                                            when (name) {
+                                                "Bass Heavy" -> audioPlayer.setEqualizer(listOf(8f, 7f, 5f, 2f, 0f, 0f, 0f, 0f, 1f, 2f))
+                                                "Lo-fi" -> audioPlayer.setEqualizer(listOf(2f, 3f, 2f, 1f, 0f, -2f, -4f, -6f, -7f, -8f))
+                                                "Konser" -> { reverbPct = 45; audioPlayer.setReverbPct(45f); audioPlayer.setEqualizer(listOf(4f, 3f, 1f, 0f, 1f, 2f, 3f, 4f, 5f, 4f)) }
+                                                "Slowed + reverb" -> { reverbPct = 55; audioPlayer.setReverbPct(55f) }
+                                                "Vokal / Podcast" -> audioPlayer.setEqualizer(listOf(-3f, -2f, 0f, 2f, 5f, 6f, 4f, 2f, 0f, -2f))
+                                                "Normal" -> { reverbPct = 0; audioPlayer.setReverbPct(0f); audioPlayer.setEqualizer(eqBands) }
+                                            }
+                                            persist()
                                         })
                                     }
                                 }
@@ -1979,11 +3468,118 @@ private fun SwaraDesktopApp(
                                     soundStyle = "Custom"
                                     playbackRate = r
                                     audioPlayer.setRate(r.toDouble())
+                                    persist()
+                                }
+                            )
+                            Text("Room Reverb: $reverbPct%", color = inkColor, fontSize = 12.sp)
+                            Slider(
+                                value = reverbPct.toFloat(),
+                                valueRange = 0f..100f,
+                                onValueChange = { rv ->
+                                    reverbPct = rv.toInt()
+                                    audioPlayer.setReverbPct(rv)
+                                    persist()
                                 }
                             )
                         }
                     },
                     confirmButton = { TextButton(onClick = { showSoundStyleDialog = false }) { Text("Done", color = inkColor) } }
+                )
+            }
+
+            if (showDlnaDialog) {
+                AlertDialog(
+                    onDismissRequest = { showDlnaDialog = false },
+                    containerColor = cardColor,
+                    title = { Text("DLNA / UPnP Network Cast", color = inkColor) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text("Speakers & Smart TVs on LAN", color = inkColor.copy(alpha = 0.7f), fontSize = 12.sp)
+                                SwaraOutlinedButton("Rescan", primaryColor, onClick = {
+                                    scope.launch { dlnaDevices = SwaraDesktopCastManager.discoverDlnaRenderers(2500) }
+                                })
+                            }
+                            if (dlnaDevices.isEmpty()) {
+                                Text("No DLNA devices found yet. Make sure your speaker/TV is on the same Wi-Fi.", color = inkColor.copy(alpha = 0.6f), fontSize = 12.sp)
+                            } else {
+                                dlnaDevices.forEach { dev ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bgColor).clickable {
+                                            val tr = currentTrack
+                                            if (tr != null) {
+                                                scope.launch {
+                                                    val url = ytClient.resolveAudioUrl(tr.id, audioQuality).getOrNull()
+                                                    if (url != null) {
+                                                        val ok = SwaraDesktopCastManager.castStreamToDlna(dev, url, tr.title, tr.artist).isSuccess
+                                                        statusBanner = if (ok) "Casting ${tr.title} to ${dev.name}" else "Failed to cast to ${dev.name}"
+                                                    }
+                                                }
+                                                showDlnaDialog = false
+                                            } else {
+                                                statusBanner = "Play a song first to cast to ${dev.name}"
+                                            }
+                                        }.padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(dev.name, color = inkColor, fontWeight = FontWeight.Medium)
+                                        Text("Cast", color = inkColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showDlnaDialog = false }) { Text("Close", color = inkColor) } }
+                )
+            }
+
+            if (showIdentifyDialog) {
+                var snippetInput by remember { mutableStateOf("") }
+                var snippetResults by remember { mutableStateOf<List<DesktopTrack>>(emptyList()) }
+                var snippetLoading by remember { mutableStateOf(false) }
+                AlertDialog(
+                    onDismissRequest = { showIdentifyDialog = false },
+                    containerColor = cardColor,
+                    title = { Text("Identify Song by Lyrics / Snippet", color = inkColor) },
+                    text = {
+                        Column(Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = snippetInput,
+                                onValueChange = { snippetInput = it },
+                                label = { Text("Type lyrics, chorus phrase, or melody keywords...") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            SwaraButton(if (snippetLoading) "Searching..." else "Identify", primaryColor, {
+                                val q = snippetInput.trim()
+                                if (q.isNotEmpty() && !snippetLoading) {
+                                    snippetLoading = true
+                                    scope.launch {
+                                        snippetResults = runCatching { ytClient.identifyBySnippet(q, language, country) }.getOrDefault(emptyList())
+                                        snippetLoading = false
+                                    }
+                                }
+                            })
+                            snippetResults.take(5).forEach { match ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(bgColor).clickable {
+                                        playFromList(snippetResults, snippetResults.indexOf(match))
+                                        showIdentifyDialog = false
+                                    }.padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(match.title, color = inkColor, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(match.artist, color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1)
+                                    }
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = primaryColor)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showIdentifyDialog = false }) { Text("Close", color = inkColor) } }
                 )
             }
 
@@ -2124,6 +3720,7 @@ private fun SwaraDesktopApp(
                 }
             }
         }
+    }
     }
 }
 
@@ -2281,6 +3878,7 @@ private fun StatCard(
 
 @Composable
 private fun ConnectAndroidView(
+    syncCode: String,
     listenCode: String?,
     listenStatus: String?,
     joinInput: String,
@@ -2288,6 +3886,7 @@ private fun ConnectAndroidView(
     primaryColor: Color,
     cardColor: Color,
     inkColor: Color,
+    onRegenerateSyncCode: () -> Unit,
     onJoinInputChange: (String) -> Unit,
     onCreateRoom: () -> Unit,
     onJoinRoom: () -> Unit,
@@ -2296,327 +3895,243 @@ private fun ConnectAndroidView(
     onPullMobileSync: (String) -> Unit,
     onImportBackupFile: () -> Unit,
 ) {
-    var syncCodeInput by remember { mutableStateOf("SWARA6") }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            Text("Connect & Sync with Swara Mobile", color = inkColor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Sync playback in real-time OR transfer all Liked Songs & Playlists between Swara Mobile and Swara Desktop.", color = inkColor.copy(alpha = 0.68f), fontSize = 13.sp)
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Together & Mobile Sync", color = inkColor, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Scan QR from Swara Android to sync Liked Songs & Playlists, or listen together in real-time.",
+                    color = inkColor.copy(alpha = 0.68f),
+                    fontSize = 13.sp
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(primaryColor.copy(alpha = 0.14f))
+                    .border(1.dp, primaryColor.copy(alpha = 0.32f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            ) {
+                CenteredText("Wi-Fi LAN  •  $localIp:48290", inkColor, 11.sp, FontWeight.SemiBold)
+            }
         }
+
         if (listenStatus != null) {
-            item {
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(cardColor).border(1.dp, primaryColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp)).padding(14.dp)
-                ) {
-                    Text(listenStatus, color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardColor)
+                    .border(1.dp, primaryColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text(listenStatus, color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(18.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.CenterVertically
+
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val wide = maxWidth >= 820.dp
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                modifier = Modifier.fillMaxSize()
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SwaraQrCodeBox(
-                        data = "swara://sync?lan=http://$localIp:48290&code=${syncCodeInput.ifBlank { "SWARA6" }}",
-                        modifier = Modifier.size(156.dp)
-                    )
-                    Text("Scan dari Swara Android", color = inkColor.copy(alpha = 0.72f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("Transfer Library & Playlists (Mobile <-> Desktop)", color = inkColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Scan QR code di samping dari Swara Android (Settings / Listen Together) untuk sync otomatis lewat Wi-Fi LAN (http://$localIp:48290) atau cloud relay.", color = inkColor.copy(alpha = 0.68f), fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = syncCodeInput,
-                            onValueChange = { syncCodeInput = it.uppercase().take(12) },
-                            placeholder = { Text("Sync Code", fontSize = 12.sp) },
-                            singleLine = true,
-                            modifier = Modifier.width(150.dp)
-                        )
-                        SwaraButton("Pull from Mobile", primaryColor, { onPullMobileSync(syncCodeInput) }, Icons.Rounded.Download)
-                        SwaraOutlinedButton("Push to Mobile", inkColor, { onPushMobileSync(syncCodeInput) }, Icons.Rounded.Upload)
-                        SwaraOutlinedButton("Import Backup (.json)", inkColor, onImportBackupFile)
+                item {
+                    val leftCard: @Composable (Modifier) -> Unit = { mod ->
+                        Column(
+                            modifier = mod
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(cardColor)
+                                .border(1.dp, inkColor.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Mobile Library Sync", color = inkColor, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    Text("Automatic bidirectional sync via QR code", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
+                                }
+                                Icon(Icons.Rounded.QrCodeScanner, null, tint = primaryColor, modifier = Modifier.size(22.dp))
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    SwaraQrCodeBox(
+                                        data = "swara://sync?lan=http://$localIp:48290&code=$syncCode",
+                                        modifier = Modifier.size(168.dp).border(1.dp, inkColor.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(inkColor.copy(alpha = 0.07f))
+                                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                                    ) {
+                                        CenteredText(syncCode, inkColor, 12.sp, FontWeight.Bold)
+                                        IconButton(
+                                            onClick = onRegenerateSyncCode,
+                                            modifier = Modifier.size(24.dp).pointerHoverIcon(PointerIcon.Hand)
+                                        ) {
+                                            Icon(Icons.Rounded.Refresh, "New Sync Code", tint = primaryColor, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        "1. Open Swara Android\n2. Go to Settings or Listen Together\n3. Tap Scan QR Sync Desktop",
+                                        color = inkColor.copy(alpha = 0.8f),
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SwaraButton("Pull from Mobile", primaryColor, { onPullMobileSync(syncCode) }, Icons.Rounded.Download)
+                                        SwaraOutlinedButton("Push to Mobile", inkColor, { onPushMobileSync(syncCode) }, Icons.Rounded.Upload)
+                                        SwaraOutlinedButton("Import Backup (.json)", inkColor, onImportBackupFile)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val rightCard: @Composable (Modifier) -> Unit = { mod ->
+                        Column(
+                            modifier = mod
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(cardColor)
+                                .border(1.dp, inkColor.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Listen Together", color = inkColor, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    Text("Real-time synchronized playback session", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
+                                }
+                                Icon(Icons.Rounded.Group, null, tint = primaryColor, modifier = Modifier.size(22.dp))
+                            }
+
+                            if (listenCode != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(primaryColor.copy(alpha = 0.14f))
+                                        .border(1.dp, primaryColor.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                        .padding(16.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("ACTIVE ROOM CODE", color = primaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(listenCode, color = inkColor, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                        Text("Share this code with friends or your Swara Android device.", color = inkColor.copy(alpha = 0.72f), fontSize = 12.sp)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onLeaveRoom,
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE55365)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE55365).copy(alpha = 0.5f)),
+                                    modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand)
+                                ) {
+                                    Text("Leave Room", fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Host a Session", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("Start a room and control playback for everyone connected.", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
+                                    Button(
+                                        onClick = onCreateRoom,
+                                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = Color.White),
+                                        shape = CircleShape,
+                                        modifier = Modifier.fillMaxWidth().height(40.dp).pointerHoverIcon(PointerIcon.Hand)
+                                    ) {
+                                        Text("Create Host Room", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                HorizontalDivider(color = inkColor.copy(alpha = 0.08f))
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Join a Friend's Room", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    OutlinedTextField(
+                                        value = joinInput,
+                                        onValueChange = onJoinInputChange,
+                                        placeholder = { Text("Enter room code", fontSize = 12.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Button(
+                                        onClick = onJoinRoom,
+                                        enabled = joinInput.trim().length >= 4,
+                                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor.copy(alpha = 0.85f), contentColor = Color.White),
+                                        shape = CircleShape,
+                                        modifier = Modifier.fillMaxWidth().height(40.dp).pointerHoverIcon(PointerIcon.Hand)
+                                    ) {
+                                        Text("Join Room", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (wide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            leftCard(Modifier.weight(1.15f))
+                            rightCard(Modifier.weight(0.85f))
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                            leftCard(Modifier.fillMaxWidth())
+                            rightCard(Modifier.fillMaxWidth())
+                        }
                     }
                 }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("1. Create Listen Together Room (Host)", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Enter the generated code in Listen Together on Swara Android.", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
-                    Button(onClick = onCreateRoom, colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                        Text("Create Host Room")
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("2. Join Android Room", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    OutlinedTextField(value = joinInput, onValueChange = onJoinInputChange, placeholder = { Text("10-char room code", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(
-                        onClick = onJoinRoom,
-                        enabled = joinInput.trim().length >= 4,
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor.copy(alpha = 0.8f), contentColor = Color.White),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Join Room") }
-                }
-            }
-        }
-        if (listenCode != null) {
-            item {
-                OutlinedButton(onClick = onLeaveRoom, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5))) { Text("Leave Room") }
-            }
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cardColor).padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("Direct LAN Sync Server Active", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Listening on local Wi-Fi port 48290 (GET/POST JSON)", color = inkColor.copy(alpha = 0.65f), fontSize = 11.sp)
-                }
-                Text("http://$localIp:48290", color = inkColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
 }
 
+private const val DESKTOP_EQ_LOTTIE_JSON = """{"v":"5.7.4","fr":30,"ip":0,"op":60,"w":48,"h":48,"nm":"Eq","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"B1","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[12,40,0]},"a":{"a":0,"k":[0,14,0]},"s":{"a":1,"k":[{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":0,"s":[100,35,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":20,"s":[100,95,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":40,"s":[100,50,100]},{"t":60,"s":[100,35,100]}]}},"ao":0,"shapes":[{"ty":"rc","d":1,"s":{"a":0,"k":[6,28]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":3}},{"ty":"fl","c":{"a":0,"k":[0.38,0.65,0.98,1]},"o":{"a":0,"k":100},"r":1}],"ip":0,"op":60,"st":0,"bm":0},{"ddd":0,"ind":2,"ty":4,"nm":"B2","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[24,40,0]},"a":{"a":0,"k":[0,14,0]},"s":{"a":1,"k":[{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":0,"s":[100,95,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":20,"s":[100,40,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":40,"s":[100,100,100]},{"t":60,"s":[100,95,100]}]}},"ao":0,"shapes":[{"ty":"rc","d":1,"s":{"a":0,"k":[6,28]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":3}},{"ty":"fl","c":{"a":0,"k":[0.15,0.39,0.92,1]},"o":{"a":0,"k":100},"r":1}],"ip":0,"op":60,"st":0,"bm":0},{"ddd":0,"ind":3,"ty":4,"nm":"B3","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[36,40,0]},"a":{"a":0,"k":[0,14,0]},"s":{"a":1,"k":[{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":0,"s":[100,55,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":20,"s":[100,100,100]},{"i":{"x":[0.42],"y":[1]},"o":{"x":[0.58],"y":[0]},"t":40,"s":[100,35,100]},{"t":60,"s":[100,55,100]}]}},"ao":0,"shapes":[{"ty":"rc","d":1,"s":{"a":0,"k":[6,28]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":3}},{"ty":"fl","c":{"a":0,"k":[0.11,0.61,0.56,1]},"o":{"a":0,"k":100},"r":1}],"ip":0,"op":60,"st":0,"bm":0}]}"""
+
 @Composable
-private fun SettingsView(
-    themeMode: String,
-    accentId: String,
-    audioQuality: String,
-    country: String,
-    language: String,
-    soundStyle: String,
-    eqPreset: String,
-    sleepRemainingSec: Int,
-    dynamicIslandEnabled: Boolean,
-    dynamicArtColorEnabled: Boolean,
-    romanizeLyrics: Boolean,
-    discordRpcEnabled: Boolean,
-    listenBrainzToken: String,
-    hideExplicit: Boolean,
-    hideAiTracks: Boolean,
-    audioOutputDevices: List<String>,
-    selectedAudioDevice: String,
-    bitPerfectEnabled: Boolean,
-    skipSilenceEnabled: Boolean,
-    stopAfterThisTrack: Boolean,
-    sourceModules: List<LosslessSourceModule>,
-    downloadsBytes: Long,
-    primaryColor: Color,
-    cardColor: Color,
-    inkColor: Color,
-    onThemeChange: (String) -> Unit,
-    onAccentChange: (String) -> Unit,
-    onQualityChange: (String) -> Unit,
-    onCountryChange: (String) -> Unit,
-    onLanguageChange: (String) -> Unit,
-    onOpenEq: () -> Unit,
-    onOpenSoundStyle: () -> Unit,
-    onToggleDynamicIsland: () -> Unit,
-    onToggleDynamicArtColor: () -> Unit,
-    onToggleRomanize: () -> Unit,
-    onToggleDiscordRpc: () -> Unit,
-    onSaveListenBrainzToken: (String) -> Unit,
-    onFlushScrobbles: () -> Unit,
-    onToggleHideExplicit: () -> Unit,
-    onToggleHideAi: () -> Unit,
-    onSelectAudioDevice: (String) -> Unit,
-    onToggleBitPerfect: () -> Unit,
-    onToggleSkipSilence: () -> Unit,
-    onToggleStopAfterTrack: () -> Unit,
-    onAddSourceModule: (String, String) -> Unit,
-    onToggleSourceModule: (String) -> Unit,
-    onTestSourceModule: (String) -> Unit,
-    onDeleteSourceModule: (String) -> Unit,
-    onScanLocalFolder: () -> Unit,
-    onExportBackup: () -> Unit,
-    onRestoreBackup: () -> Unit,
-    onCycleSleep: () -> Unit,
-    onClearDownloads: () -> Unit,
-    onClearHistory: () -> Unit,
-) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { Text("Settings", color = inkColor, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
-
-        item {
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Appearance", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("dark" to "Dark Ocean", "amoled" to "AMOLED", "light" to "Light Sand").forEach { (key, label) ->
-                        SwaraChip(label, themeMode == key, primaryColor, Color.Transparent, inkColor, onClick = { onThemeChange(key) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BUILTIN_ACCENTS.forEach { acc ->
-                        val selected = accentId == acc.id
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) acc.primary.copy(alpha = 0.2f) else Color.Transparent)
-                                .border(1.5.dp, if (selected) acc.primary else inkColor.copy(alpha = 0.18f), CircleShape)
-                                .clickable { onAccentChange(acc.id) }
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(acc.primary))
-                            CenteredText(acc.name, color = inkColor, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Audio & Playback", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("lossless" to "Lossless (FLAC)", "high" to "Best (256k)", "medium" to "Normal (128k)", "low" to "Data Saver").forEach { (key, label) ->
-                        SwaraChip(label, audioQuality == key, primaryColor, Color.Transparent, inkColor, onClick = { onQualityChange(key) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SwaraOutlinedButton("Equalizer: $eqPreset", inkColor, onOpenEq)
-                    SwaraOutlinedButton("Sound Style: $soundStyle", inkColor, onOpenSoundStyle)
-                    SwaraOutlinedButton(if (sleepRemainingSec > 0) "Sleep: ${sleepRemainingSec / 60}m" else "Sleep Timer: Off", inkColor, onCycleSleep)
-                    SwaraOutlinedButton(if (dynamicIslandEnabled) "Dynamic Island: On" else "Dynamic Island: Off", inkColor, onToggleDynamicIsland)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SwaraOutlinedButton(if (bitPerfectEnabled) "Bit-Perfect DAC: On" else "Bit-Perfect DAC: Off", inkColor, onToggleBitPerfect)
-                    SwaraOutlinedButton(if (skipSilenceEnabled) "Skip Silence: On" else "Skip Silence: Off", inkColor, onToggleSkipSilence)
-                    SwaraOutlinedButton(if (stopAfterThisTrack) "Stop After Track: On" else "Stop After Track: Off", inkColor, onToggleStopAfterTrack)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SwaraOutlinedButton(if (dynamicArtColorEnabled) "Dynamic Art Glow: On" else "Dynamic Art Glow: Off", inkColor, onToggleDynamicArtColor)
-                    SwaraOutlinedButton(if (romanizeLyrics) "Romanize Lyrics: On" else "Romanize Lyrics: Off", inkColor, onToggleRomanize)
-                }
-                Text("Output Audio Device", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    audioOutputDevices.take(4).forEach { dev ->
-                        SwaraChip(dev.take(22), selectedAudioDevice == dev, primaryColor, Color.Transparent, inkColor, onClick = { onSelectAudioDevice(dev) })
-                    }
-                }
-            }
-        }
-
-        item {
-            var srcName by remember { mutableStateOf("") }
-            var srcUrl by remember { mutableStateOf("") }
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Pluggable Lossless Source Modules", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("Add JSON REST endpoints returning {\"url\":\"...\",\"codec\":\"FLAC\",\"sampleRate\":96000,\"bitDepth\":24}. Placeholders: {title}, {artist}, {id}.", color = inkColor.copy(alpha = 0.65f), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = srcName, onValueChange = { srcName = it }, placeholder = { Text("Name", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.width(130.dp))
-                    OutlinedTextField(value = srcUrl, onValueChange = { srcUrl = it }, placeholder = { Text("https://host/stream?title={title}&artist={artist}", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f))
-                    SwaraButton("Add", primaryColor, enabled = srcName.isNotBlank() && srcUrl.startsWith("http"), onClick = {
-                        onAddSourceModule(srcName, srcUrl)
-                        srcName = ""
-                        srcUrl = ""
-                    })
-                }
-                sourceModules.forEach { mod ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(inkColor.copy(alpha = 0.05f)).padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            CenteredText("${mod.name} (${mod.lastStatus})", inkColor, 12.sp, FontWeight.SemiBold)
-                            CenteredText(mod.endpointTemplate, inkColor.copy(alpha = 0.65f), 10.sp)
-                        }
-                        SwaraOutlinedButton(if (mod.enabled) "Enabled" else "Disabled", inkColor, { onToggleSourceModule(mod.id) })
-                        SwaraOutlinedButton("Test", inkColor, { onTestSourceModule(mod.id) })
-                        SwaraOutlinedButton("Delete", inkColor, { onDeleteSourceModule(mod.id) })
-                    }
-                }
-            }
-        }
-
-        item {
-            var tokenInput by remember(listenBrainzToken) { mutableStateOf(listenBrainzToken) }
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Integrations & Content Filter", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SwaraOutlinedButton(if (discordRpcEnabled) "Discord RPC: On" else "Discord RPC: Off", inkColor, onToggleDiscordRpc)
-                    SwaraOutlinedButton(if (hideExplicit) "Hide Explicit: On" else "Hide Explicit: Off", inkColor, onToggleHideExplicit)
-                    SwaraOutlinedButton(if (hideAiTracks) "Hide AI Tracks: On" else "Hide AI Tracks: Off", inkColor, onToggleHideAi)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = tokenInput,
-                        onValueChange = { tokenInput = it },
-                        placeholder = { Text("ListenBrainz User Token", fontSize = 12.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SwaraButton("Save", primaryColor, onClick = { onSaveListenBrainzToken(tokenInput) })
-                    SwaraOutlinedButton("Flush", inkColor, onFlushScrobbles)
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Language & Home Region", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("Language", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SUPPORTED_LANGUAGES.forEach { (code, name) ->
-                        SwaraChip(name, language == code, primaryColor, Color.Transparent, inkColor, onClick = { onLanguageChange(code) })
-                    }
-                }
-                Text("Country / Home Region", color = inkColor.copy(alpha = 0.65f), fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SUPPORTED_REGIONS.forEach { (code, name) ->
-                        SwaraChip(code, country == code, primaryColor, Color.Transparent, inkColor, onClick = { onCountryChange(code) })
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val mb = downloadsBytes / (1024.0 * 1024.0)
-                Text("Storage (${"%.1f".format(mb)} MB downloaded)", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SwaraOutlinedButton("Scan Local Folder", inkColor, onScanLocalFolder)
-                    SwaraOutlinedButton("Export Backup", inkColor, onExportBackup)
-                    SwaraOutlinedButton("Restore Backup", inkColor, onRestoreBackup)
-                    SwaraOutlinedButton("Clear Downloads", inkColor, onClearDownloads)
-                    SwaraOutlinedButton("Clear History", inkColor, onClearHistory)
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardColor).padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("About Swara Desktop", color = inkColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("v1.0.0 • Native Compose Desktop • GPL-3.0", color = inkColor.copy(alpha = 0.6f), fontSize = 12.sp)
-                }
-            }
-        }
+fun SwaraDesktopEqualizerLottie(isPlaying: Boolean, modifier: Modifier = Modifier) {
+    val composition by rememberLottieComposition {
+        LottieCompositionSpec.JsonString(DESKTOP_EQ_LOTTIE_JSON)
     }
+    val progress by animateLottieCompositionAsState(
+        composition = composition,
+        isPlaying = isPlaying,
+        iterations = Compottie.IterateForever
+    )
+    Image(
+        painter = rememberLottiePainter(composition = composition, progress = { progress }),
+        contentDescription = null,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -2633,20 +4148,35 @@ fun TrackListView(
     onToggleLike: (DesktopTrack) -> Unit,
     onDownload: (DesktopTrack) -> Unit = {},
     onSaveToPlaylist: (DesktopTrack) -> Unit = {},
+    onBlockTrack: (DesktopTrack) -> Unit = {},
+    onBlockArtist: (String) -> Unit = {},
+    onPlayNext: (DesktopTrack) -> Unit = {},
+    onAddToQueue: (DesktopTrack) -> Unit = {},
+    onStartRadio: (DesktopTrack) -> Unit = {},
+    onViewArtist: (String) -> Unit = {},
+    onCopyLink: (DesktopTrack) -> Unit = {},
+    compactDensity: Boolean = false,
 ) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(if (compactDensity) 2.dp else 4.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
         itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
             val isCurrent = currentTrack?.id == track.id
             val isLiked = likedTracks.any { it.id == track.id }
             val isDownloaded = downloadedIds.contains(track.id)
-            val bmp = rememberArtwork(track.artworkUrl)
+            val bmp = rememberArtwork(track.artworkUrl, track.id)
 
             ContextMenuArea(
                 items = {
                     listOf(
                         ContextMenuItem("Play Now") { onPlay(tracks, idx) },
+                        ContextMenuItem("Play Next") { onPlayNext(track) },
+                        ContextMenuItem("Add to Queue") { onAddToQueue(track) },
+                        ContextMenuItem("Start Radio") { onStartRadio(track) },
+                        ContextMenuItem("View Artist (${track.artist})") { onViewArtist(track.artist) },
                         ContextMenuItem("Save to Playlist") { onSaveToPlaylist(track) },
                         ContextMenuItem(if (isLiked) "Remove from Liked" else "Add to Liked") { onToggleLike(track) },
+                        ContextMenuItem("Copy Song Link") { onCopyLink(track) },
+                        ContextMenuItem("Block Song") { onBlockTrack(track) },
+                        ContextMenuItem("Block Artist (${track.artist})") { onBlockArtist(track.artist) },
                     ) + if (!track.id.startsWith("loc_")) listOf(ContextMenuItem("Download Offline") { onDownload(track) }) else emptyList()
                 }
             ) {
@@ -2657,7 +4187,7 @@ fun TrackListView(
                         .background(if (isCurrent) primaryColor.copy(alpha = 0.16f) else Color.Transparent)
                         .pointerHoverIcon(PointerIcon.Hand)
                         .clickable { onPlay(tracks, idx) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = if (compactDensity) 4.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -2665,7 +4195,7 @@ fun TrackListView(
                     if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     if (isCurrent) {
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                            if (isPlaying) AnimatedEqualizerBars(primaryColor)
+                            if (isPlaying) SwaraDesktopEqualizerLottie(isPlaying = true, modifier = Modifier.size(22.dp))
                             else Icon(Icons.Rounded.PlayArrow, null, tint = Color.White)
                         }
                     }
