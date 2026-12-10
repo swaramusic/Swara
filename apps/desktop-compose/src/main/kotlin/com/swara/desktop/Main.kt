@@ -557,7 +557,7 @@ private fun SwaraDesktopApp(
 
     // Theme & Settings (Persisted)
     var extraPrefs by remember { mutableStateOf(initial) }
-    var updateStatusText by remember { mutableStateOf("Swara Desktop 1.0.0 (Latest release)") }
+    var updateStatusText by remember { mutableStateOf("Swara Desktop 1.0.1 (Latest release)") }
     var availableUpdate by remember { mutableStateOf<DesktopUpdateInfo?>(null) }
     var updateDownloadPct by remember { mutableStateOf<Int?>(null) }
     var themeMode by remember { mutableStateOf(initial.themeMode) }
@@ -1125,13 +1125,13 @@ private fun SwaraDesktopApp(
         audioPlayer.startPausedOnLoad = extraPrefs.keepPausedOnTrackChange
         if (extraPrefs.autoCheckUpdates) {
             scope.launch(Dispatchers.IO) {
-                val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.0")
+                val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.1")
                 withContext(Dispatchers.Main) {
                     if (upd != null) {
                         updateStatusText = "Update available: Swara v${upd.version}"
                         if (extraPrefs.updateNotifications) availableUpdate = upd
                     } else {
-                        updateStatusText = "Swara Desktop 1.0.0 (Up to date)"
+                        updateStatusText = "Swara Desktop 1.0.1 (Up to date)"
                     }
                 }
             }
@@ -2710,13 +2710,13 @@ private fun SwaraDesktopApp(
                                                 },
                                                 onCheckUpdates = {
                                                     scope.launch(Dispatchers.IO) {
-                                                        val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.0")
+                                                        val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.1")
                                                         withContext(Dispatchers.Main) {
                                                             if (upd != null) {
                                                                 updateStatusText = "Update available: Swara v${upd.version}"
                                                                 availableUpdate = upd
                                                             } else {
-                                                                updateStatusText = "Swara Desktop 1.0.0 (Up to date)"
+                                                                updateStatusText = "Swara Desktop 1.0.1 (Up to date)"
                                                                 if (extraPrefs.updateNotifications) statusBanner = updateStatusText
                                                             }
                                                             DesktopStorage.appendLog("Update check: $updateStatusText", extraPrefs.diagnosticLogging)

@@ -3,19 +3,19 @@ name: Swara Desktop Multi-OS Build
 on:
   push:
     branches: [ main ]
-    paths:
-      - 'apps/desktop-compose/**'
-      - 'packages/kmp/**'
+    tags: [ "desktop-v*" ]
   workflow_dispatch:
 
 jobs:
   build:
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
-            task: packageExe
+            task: "packageExe packageMsi"
           - os: macos-latest
             task: packageDmg
           - os: ubuntu-latest
@@ -40,3 +40,10 @@ jobs:
         with:
           name: swara-desktop-${{ matrix.os }}
           path: apps/desktop-compose/build/compose/binaries/main/*/*
+      - name: Publish GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apps/desktop-compose/build/compose/binaries/main/*/*
+          fail_on_unmatched_files: false
+          generate_release_notes: true

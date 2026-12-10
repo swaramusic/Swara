@@ -7,16 +7,16 @@
 **Open-Source Android & Desktop Music Player — Kotlin, Jetpack Compose & Media3**
 
 [![Download Android APK](https://img.shields.io/badge/Android-Download%20APK-2563EB?style=for-the-badge&logo=android&logoColor=white)](https://github.com/swaramusic/Swara/releases/download/v1.1.0/Swara-v1.1.0.apk)
-[![Download Windows EXE](https://img.shields.io/badge/Windows-Download%20.EXE-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.0/Swara-1.0.0.exe)
-[![Download Windows MSI](https://img.shields.io/badge/Windows-Download%20.MSI-1E293B?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.0/Swara-1.0.0.msi)
+[![Download Windows EXE](https://img.shields.io/badge/Windows-Download%20.EXE-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.1/Swara-1.0.1.exe)
+[![Download Windows MSI](https://img.shields.io/badge/Windows-Download%20.MSI-1E293B?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.1/Swara-1.0.1.msi)
 [![All Releases](https://img.shields.io/badge/GitHub-All%20Releases-334155?style=for-the-badge&logo=github&logoColor=white)](https://github.com/swaramusic/Swara/releases)
 [![Website](https://img.shields.io/badge/Website-swaramusic.github.io-1C9B90?style=for-the-badge)](https://swaramusic.github.io/)
 
 | Platform | Package | Direct Download |
 | :--- | :--- | :--- |
 | **Android (8.0+)** | `Swara-v1.1.0.apk` | [Download APK](https://github.com/swaramusic/Swara/releases/download/v1.1.0/Swara-v1.1.0.apk) |
-| **Windows Desktop** | `Swara-1.0.0.exe` | [Download Installer (.exe)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.0/Swara-1.0.0.exe) |
-| **Windows MSI** | `Swara-1.0.0.msi` | [Download MSI (.msi)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.0/Swara-1.0.0.msi) |
+| **Windows Desktop** | `Swara-1.0.1.exe` | [Download Installer (.exe)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.1/Swara-1.0.1.exe) |
+| **Windows MSI** | `Swara-1.0.1.msi` | [Download MSI (.msi)](https://github.com/swaramusic/Swara/releases/download/desktop-v1.0.1/Swara-1.0.1.msi) |
 
 [![Android CI](https://github.com/swaramusic/Swara/actions/workflows/android-build.yml/badge.svg)](https://github.com/swaramusic/Swara/actions/workflows/android-build.yml)
 [![License](https://img.shields.io/badge/License-GPL--3.0-1C9B90.svg)](#license)
