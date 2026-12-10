@@ -26,6 +26,7 @@ apps/android-native/build/
 apps/android-native/local.properties
 
 # Unfinished desktop/legacy packages (kept locally, excluded from release repo)
+.agents/
 apps/desktop/
 apps/desktop-ui/
 packages/core/
