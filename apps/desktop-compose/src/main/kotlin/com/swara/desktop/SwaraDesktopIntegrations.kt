@@ -346,14 +346,23 @@ object SwaraScrobbler {
     fun checkLatestGithubRelease(currentVersion: String = "1.0.0"): String {
         return runCatching {
             val req = Request.Builder()
-                .url("https://api.github.com/repos/swaramusic/Swara/releases/latest")
+                .url("https://api.github.com/repos/swaramusic/Swara/releases?per_page=10")
                 .header("Accept", "application/vnd.github+json")
                 .build()
             http.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@use "Check failed (HTTP ${res.code})"
-                val obj = JSONObject(res.body?.string().orEmpty())
-                val tag = obj.optString("tag_name").ifBlank { "latest" }
-                val cleanTag = tag.removePrefix("v")
+                val arr = org.json.JSONArray(res.body?.string().orEmpty())
+                var tag = ""
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val raw = item.optString("tag_name").trim()
+                    if (raw.startsWith("desktop-", ignoreCase = true)) {
+                        tag = raw
+                        break
+                    }
+                }
+                if (tag.isBlank()) return@use "Swara Desktop $currentVersion — Up to date"
+                val cleanTag = tag.removePrefix("desktop-v").removePrefix("desktop-").removePrefix("v")
                 if (cleanTag == currentVersion) "Swara Desktop $currentVersion — Up to date" else "New release available: $tag"
             }
         }.getOrElse { "Update check failed: ${it.message}" }
