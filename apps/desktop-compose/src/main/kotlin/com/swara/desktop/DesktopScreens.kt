@@ -2037,7 +2037,7 @@ fun DesktopSettingsView(
     onImportPlaylistUrl: () -> Unit = {},
     onImportPlaylistFile: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
-    updateStatusText: String = "Swara Desktop 1.0.0 (Up to date)",
+    updateStatusText: String = "Swara Desktop 1.0.1 (Up to date)",
     automixEnabled: Boolean = false,
     onToggleAutomix: () -> Unit = {},
     webDavConfig: WebDavConfig = WebDavConfig(),
@@ -3020,7 +3020,7 @@ fun DesktopSettingsView(
                                         ) {
                                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text("Swara Desktop version", color = inkColor.copy(alpha = 0.72f), fontSize = 11.sp)
-                                                Text("1.0.0", color = inkColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                                Text("1.0.1", color = inkColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                         SettingsToggleRow("Automatically check for updates", "Check on startup without interrupting playback", state.autoCheckUpdates, primaryColor, inkColor) { v ->
@@ -3034,7 +3034,7 @@ fun DesktopSettingsView(
                                 right = {
                                     SettingsGroupCard("Changelogs", cardColor, inkColor) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("1.0.0 • Swara Desktop Release", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text("1.0.1 • Swara Desktop Release", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             Text("• QR Code bidirectional Sync with Swara Android (LAN + Cloud Relay)", color = inkColor.copy(alpha = 0.72f), fontSize = 12.sp)
                                             Text("• Dynamic Island floating widget with animated wave, Shuffle & Repeat", color = inkColor.copy(alpha = 0.72f), fontSize = 12.sp)
                                             Text("• Custom Playlist Cover, Rename, Sort, Queue & M3U/CSV Import", color = inkColor.copy(alpha = 0.72f), fontSize = 12.sp)
@@ -3062,7 +3062,7 @@ fun DesktopSettingsView(
                                     SwaraAnimatedLogo(modifier = Modifier.size(68.dp), replayKey = 1)
                                     Text("Swara", color = inkColor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf("v1.0.0", System.getProperty("os.arch") ?: "AMD64", "GPL-3.0").forEach { tag ->
+                                        listOf("v1.0.1", System.getProperty("os.arch") ?: "AMD64", "GPL-3.0").forEach { tag ->
                                             Box(
                                                 modifier = Modifier
                                                     .clip(CircleShape)
