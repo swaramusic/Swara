@@ -37,17 +37,42 @@ object SwaraDesktopUpdater {
     suspend fun checkLatestUpdate(currentVersion: String): DesktopUpdateInfo? = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder()
-                .url("https://api.github.com/repos/swaramusic/Swara/releases/latest")
+                .url("https://api.github.com/repos/swaramusic/Swara/releases?per_page=10")
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "SwaraDesktop/$currentVersion")
                 .build()
             http.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@use null
-                val json = JSONObject(res.body?.string().orEmpty())
-                val tag = json.optString("tag_name").removePrefix("v").trim()
-                val html = json.optString("html_url").ifBlank { "https://github.com/swaramusic/Swara/releases" }
+                val list = org.json.JSONArray(res.body?.string().orEmpty())
+                var json: JSONObject? = null
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    val rawTag = item.optString("tag_name").trim()
+                    val assets = item.optJSONArray("assets")
+                    var hasDesktopAsset = false
+                    if (assets != null) {
+                        for (j in 0 until assets.length()) {
+                            val n = assets.optJSONObject(j)?.optString("name").orEmpty()
+                            if (n.endsWith(".msi", true) || n.endsWith(".exe", true)) {
+                                hasDesktopAsset = true
+                                break
+                            }
+                        }
+                    }
+                    if (rawTag.startsWith("desktop-", ignoreCase = true) || hasDesktopAsset) {
+                        json = item
+                        break
+                    }
+                }
+                val target = json ?: return@use null
+                val tag = target.optString("tag_name")
+                    .removePrefix("desktop-v")
+                    .removePrefix("desktop-")
+                    .removePrefix("v")
+                    .trim()
+                val html = target.optString("html_url").ifBlank { "https://github.com/swaramusic/Swara/releases" }
                 if (tag.isBlank() || !isVersionNewer(tag, currentVersion)) return@use null
-                val assets = json.optJSONArray("assets")
+                val assets = target.optJSONArray("assets")
                 var msiUrl: String? = null
                 var exeUrl: String? = null
                 if (assets != null) {
@@ -65,7 +90,7 @@ object SwaraDesktopUpdater {
                     version = tag,
                     installerUrl = msiUrl ?: exeUrl,
                     htmlUrl = html,
-                    notes = json.optString("body").trim().take(240),
+                    notes = target.optString("body").trim().take(240),
                 )
             }
         }.getOrNull()

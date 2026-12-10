@@ -211,7 +211,7 @@ fun rememberArtwork(url: String, fallbackVideoId: String = ""): ImageBitmap? {
 }
 
 private enum class NavTab {
-    HOME, EXPLORE, SEARCH, LIBRARY, HISTORY, DOWNLOADS, PLAYLIST, CONNECT, STATS, SETTINGS
+    HOME, SEARCH, LIBRARY, HISTORY, DOWNLOADS, PLAYLIST, CONNECT, STATS, SETTINGS
 }
 
 private fun formatMs(ms: Long): String {
@@ -1634,7 +1634,6 @@ private fun SwaraDesktopApp(
                             }
                             Spacer(Modifier.height(10.dp))
                             RailNavItem(Icons.Rounded.Home, SwaraI18n.t("nav_home", language), activeTab == NavTab.HOME, primaryColor, inkColor) { activeTab = NavTab.HOME }
-                            RailNavItem(Icons.Rounded.Explore, "Explore", activeTab == NavTab.EXPLORE, primaryColor, inkColor) { activeTab = NavTab.EXPLORE }
                             RailNavItem(Icons.Rounded.Group, SwaraI18n.t("nav_together", language), activeTab == NavTab.CONNECT, primaryColor, inkColor) { activeTab = NavTab.CONNECT }
                             HorizontalDivider(color = inkColor.copy(alpha = 0.08f), modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
                             RailNavItem(Icons.Rounded.LibraryMusic, SwaraI18n.t("nav_library", language), activeTab == NavTab.LIBRARY, primaryColor, inkColor) { activeTab = NavTab.LIBRARY }
@@ -1685,7 +1684,6 @@ private fun SwaraDesktopApp(
 
                             Spacer(Modifier.height(14.dp))
                             SidebarNavItem(Icons.Rounded.Home, SwaraI18n.t("nav_home", language), activeTab == NavTab.HOME, primaryColor, cardColor, inkColor) { activeTab = NavTab.HOME }
-                            SidebarNavItem(Icons.Rounded.Explore, "Explore", activeTab == NavTab.EXPLORE, primaryColor, cardColor, inkColor) { activeTab = NavTab.EXPLORE }
                             SidebarNavItem(Icons.Rounded.Group, SwaraI18n.t("nav_together", language), activeTab == NavTab.CONNECT, primaryColor, cardColor, inkColor, badge = listenCode) { activeTab = NavTab.CONNECT }
 
                             Spacer(Modifier.height(14.dp))
@@ -2027,58 +2025,6 @@ private fun SwaraDesktopApp(
                                                 onPlay = ::playFromList,
                                                 onSaveToPlaylist = { playlistPickerTrack = it }
                                             )
-
-                                            NavTab.EXPLORE -> {
-                                                val genres = listOf(
-                                                    "Pop", "Lo-Fi", "Indie", "Hip-Hop", "Rock", "Jazz",
-                                                    "Electronic", "R&B", "Classical", "Focus", "Workout", "Chill",
-                                                    "Anime", "K-Pop", "Acoustic", "Sleep"
-                                                )
-                                                val chartTracks = remember(homeShelves, recentTracks) {
-                                                    (homeShelves.flatMap { it.tracks } + recentTracks).distinctBy { it.id }.take(20)
-                                                }
-                                                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                        Text("Explore, Charts & Moods", color = inkColor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                                                        SwaraOutlinedButton("Identify Song", primaryColor, onClick = { showIdentifyDialog = true }, icon = Icons.Rounded.GraphicEq)
-                                                    }
-                                                    Text("Moods & Genres", color = inkColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                                    genres.chunked(8).forEach { rowGenres ->
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                                            rowGenres.forEach { g ->
-                                                                SwaraChip(g, false, primaryColor, cardColor, inkColor, onClick = { runSearch("$g music") })
-                                                            }
-                                                        }
-                                                    }
-                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                        Text("Top Charts & Trending", color = inkColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                                        if (chartTracks.isNotEmpty()) {
-                                                            SwaraOutlinedButton("Play Charts", primaryColor, onClick = { playFromList(chartTracks, 0) }, icon = Icons.Rounded.PlayArrow)
-                                                        }
-                                                    }
-                                                    if (chartTracks.isEmpty()) {
-                                                        Text("Loading charts feed...", color = inkColor.copy(alpha = 0.6f), fontSize = 13.sp)
-                                                    } else {
-                                                        Box(Modifier.weight(1f)) {
-                                                            TrackListView(
-                                                                tracks = chartTracks,
-                                                                currentTrack = currentTrack,
-                                                                isPlaying = isPlaying,
-                                                                likedTracks = likedTracks,
-                                                                downloadedIds = downloadedTracks.map { it.id }.toSet(),
-                                                                primaryColor = primaryColor,
-                                                                cardColor = cardColor,
-                                                                inkColor = inkColor,
-                                                                onPlay = ::playFromList,
-                                                                onToggleLike = ::toggleLike,
-                                                                onDownload = ::downloadTrack,
-                                                                onSaveToPlaylist = { playlistPickerTrack = it },
-                                                                compactDensity = extraPrefs.listDensityCompact,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
 
                                             NavTab.SEARCH -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 Row(

@@ -54,13 +54,16 @@ compose.desktop {
             windows {
                 menuGroup = "Swara"
                 upgradeUuid = "8f4b2a19-7d3c-4f8e-9c12-6a4b5d8e9012"
+                iconFile.set(project.file("src/main/resources/icons/swara.ico"))
             }
             macOS {
                 bundleID = "com.swara.desktop"
+                iconFile.set(project.file("src/main/resources/icons/swara.icns"))
             }
             linux {
                 packageName = "swara-desktop"
                 debMaintainer = "swara@swaramusic.github.io"
+                iconFile.set(project.file("src/main/resources/icons/swara.png"))
             }
         }
     }
