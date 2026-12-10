@@ -30,6 +30,14 @@ dependencies {
     implementation("com.github.kwhat:jnativehook:2.2.2")
     implementation("org.jflac:jflac-codec:1.5.2")
     implementation("com.google.zxing:core:3.5.3")
+
+    // Dynamic Theme, Glassmorphism, Lottie, Image Caching & Audio Metadata
+    implementation("com.materialkolor:material-kolor:2.0.2")
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
+    implementation("io.github.alexzhirkevich:compottie:2.0.0-rc02")
+    implementation("io.coil-kt.coil3:coil-compose:3.0.4")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
+    implementation("net.jthink:jaudiotagger:3.0.1")
 }
 
 compose.desktop {

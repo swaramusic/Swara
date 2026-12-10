@@ -38,6 +38,7 @@ data class DesktopShelf(
 data class DesktopLyricLine(
     val timeMs: Long,
     val text: String,
+    val translated: String = "",
 )
 
 data class ImportedDesktopPlaylist(
@@ -55,6 +56,9 @@ class YouTubeMusicDesktopClient {
     private val api = "https://www.youtube.com/youtubei/v1"
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val streamCache = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val artistPhotoCache = ConcurrentHashMap<String, String>()
+    val resolvedBitrateKbps = ConcurrentHashMap<String, Int>()
+    val resolvedSampleRateHz = ConcurrentHashMap<String, Int>()
 
     @Volatile
     private var innertubePlayerBlocked = false
@@ -103,7 +107,33 @@ class YouTubeMusicDesktopClient {
 
     suspend fun fetchHomeShelves(hl: String = "id", gl: String = "ID"): List<DesktopShelf> =
         withContext(Dispatchers.IO) {
-            parseBrowseShelves("FEmusic_home", hl, gl).distinctBy { it.title }
+            if (gl.equals("ID", ignoreCase = true)) {
+                return@withContext parseBrowseShelves("FEmusic_home", hl, gl).distinctBy { it.title }
+            }
+            val queries = when (gl.uppercase()) {
+                "US" -> listOf("Billboard Hot 100 Top Hits" to "US Top 50", "US Pop Hits" to "Pop Rising US", "US Hip-Hop & R&B Top" to "Hip-Hop & R&B US", "US Indie & Alternative" to "Indie & Rock US")
+                "GB" -> listOf("UK Top 40 Official Chart" to "UK Top 40", "British Pop Hits" to "UK Pop Hits", "London Indie & Electronic" to "UK Indie & Electronic")
+                "JP" -> listOf("J-Pop Top 50 Japan" to "Japan Top 50", "Oricon Japan Hits" to "Oricon Hits", "Japanese City Pop & Anime" to "J-Rock & Anime")
+                "KR" -> listOf("K-Pop Top 50 Korea" to "Korea Top 50", "Melon Chart Korea" to "Melon Top Hits", "Korean R&B & Indie" to "K-R&B & Indie")
+                "MY" -> listOf("Carta Lagu Popular Malaysia" to "Malaysia Top 50", "Malay Pop Hits" to "Pop Melayu Terkini", "Malaysia Viral Hits" to "Viral Malaysia")
+                "SG" -> listOf("Singapore Top 50 Hits" to "Singapore Top 50", "Mandopop & SG Pop" to "SG Pop & Mandopop")
+                "AU" -> listOf("ARIA Top 50 Australia" to "Australia Top 50", "Australian Indie & Pop" to "AU Indie & Pop")
+                "DE" -> listOf("Offizielle Deutsche Charts Top 50" to "Germany Top 50", "German Pop & Electronic" to "DE Pop & Dance")
+                "FR" -> listOf("Top Singles France" to "France Top 50", "French Pop & Chanson" to "FR Pop & Electro")
+                "IN" -> listOf("India Top 50 Bollywood" to "India Top 50", "Indian Indie & Punjabi Hits" to "Desi & Indie Hits")
+                "BR" -> listOf("Brasil Top 50 Hits" to "Brazil Top 50", "MPB Sertanejo & Funk Hits" to "Brasil Viral")
+                "CA" -> listOf("Billboard Canadian Hot 100" to "Canada Top 50", "Canadian Indie & Pop" to "CA Pop & Indie")
+                else -> listOf("Top 50 $gl Hits" to "$gl Top 50", "Trending Music $gl" to "Trending $gl")
+            }
+            coroutineScope {
+                val fetched = queries.map { (q, title) ->
+                    async {
+                        val tracks = runCatching { searchTracks(q, hl = hl, gl = gl) }.getOrDefault(emptyList())
+                        if (tracks.isNotEmpty()) DesktopShelf(title, tracks) else null
+                    }
+                }.awaitAll().filterNotNull()
+                if (fetched.isNotEmpty()) fetched else parseBrowseShelves("FEmusic_explore", hl, gl).distinctBy { it.title }
+            }
         }
 
     suspend fun fetchExploreShelves(hl: String = "id", gl: String = "ID"): List<DesktopShelf> =
@@ -220,6 +250,46 @@ class YouTubeMusicDesktopClient {
     ): Result<ImportedDesktopPlaylist> = withContext(Dispatchers.IO) {
         try {
             val url = rawUrl.trim()
+            val dzMatch = Regex("deezer\\.com/(?:[a-z]{2}/)?playlist/(\\d+)").find(url)
+            if (dzMatch != null) {
+                val dzId = dzMatch.groupValues[1]
+                val dzJson = http.newCall(
+                    Request.Builder().url("https://api.deezer.com/playlist/$dzId").build()
+                ).execute().use { res ->
+                    if (!res.isSuccessful) return@withContext Result.failure(Exception("Deezer HTTP ${res.code}"))
+                    JSONObject(res.body?.string().orEmpty())
+                }
+                val plTitle = dzJson.optString("title").ifBlank { "Deezer Playlist" }
+                val plArt = dzJson.optString("picture_medium")
+                val data = dzJson.optJSONObject("tracks")?.optJSONArray("data") ?: JSONArray()
+                val queries = (0 until data.length()).mapNotNull { i ->
+                    val o = data.optJSONObject(i) ?: return@mapNotNull null
+                    val t = o.optString("title").trim()
+                    val a = o.optJSONObject("artist")?.optString("name").orEmpty().trim()
+                    if (t.isBlank()) null else "$t $a".trim()
+                }
+                val resolved = resolveQueriesToTracks(queries, hl, gl)
+                return@withContext Result.success(ImportedDesktopPlaylist(plTitle, plArt, resolved))
+            }
+            if (url.contains("music.apple.com/", ignoreCase = true) && url.contains("/playlist/", ignoreCase = true)) {
+                val html = http.newCall(
+                    Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+                ).execute().use { res ->
+                    if (!res.isSuccessful) return@withContext Result.failure(Exception("Apple Music HTTP ${res.code}"))
+                    res.body?.string().orEmpty()
+                }
+                val plTitle = Regex("<meta\\s+property=[\"']og:title[\"']\\s+content=[\"']([^\"']+)[\"']")
+                    .find(html)?.groupValues?.get(1)?.trim().orEmpty().ifBlank { "Apple Music Playlist" }
+                val plArt = Regex("<meta\\s+property=[\"']og:image[\"']\\s+content=[\"']([^\"']+)[\"']")
+                    .find(html)?.groupValues?.get(1)?.trim().orEmpty()
+                val queries = Regex("\"name\":\"([^\"]{2,80})\",\"artistName\":\"([^\"]{1,60})\"")
+                    .findAll(html)
+                    .map { "${it.groupValues[1]} ${it.groupValues[2]}" }
+                    .distinct()
+                    .toList()
+                val resolved = resolveQueriesToTracks(queries, hl, gl)
+                return@withContext Result.success(ImportedDesktopPlaylist(plTitle, plArt, resolved))
+            }
             val spMatch = Regex("spotify\\.com/(?:intl-[^/]+/)?playlist/([A-Za-z0-9]+)").find(url)
             if (spMatch != null) {
                 val plId = spMatch.groupValues[1]
@@ -347,16 +417,86 @@ class YouTubeMusicDesktopClient {
         }
     }
 
+    suspend fun fetchArtistPhotoUrl(artistName: String, hl: String = "en", gl: String = "ID"): String? =
+        withContext(Dispatchers.IO) {
+            val clean = artistName.trim()
+            if (clean.isEmpty()) return@withContext null
+            artistPhotoCache[clean.lowercase()]?.let { return@withContext it }
+
+            val ytmUrl = runCatching {
+                val payload = JSONObject().apply {
+                    put("query", clean)
+                    put("params", "EgWKAQIgAWoKEAMQBBAJEAoQBQ==")
+                    put("context", webRemixContext(hl, gl))
+                }
+                val root = postJson("$api/search?prettyPrint=false", payload)
+                var found: String? = null
+                fun walk(node: Any?) {
+                    if (found != null || node == null) return
+                    when (node) {
+                        is JSONObject -> {
+                            node.optJSONObject("musicResponsiveListItemRenderer")?.let { r ->
+                                val thumb = r.optJSONObject("thumbnail")
+                                    ?.optJSONObject("musicThumbnailRenderer")
+                                    ?.optJSONObject("thumbnail")
+                                    ?.optJSONArray("thumbnails")
+                                    ?.let { arr -> arr.optJSONObject(arr.length() - 1)?.optString("url") }
+                                    .orEmpty()
+                                if (thumb.startsWith("http")) {
+                                    found = upgradeThumb(thumb)
+                                    return
+                                }
+                            }
+                            val keys = node.keys()
+                            while (keys.hasNext() && found == null) walk(node.opt(keys.next()))
+                        }
+                        is JSONArray -> {
+                            for (i in 0 until node.length()) {
+                                if (found != null) break
+                                walk(node.opt(i))
+                            }
+                        }
+                    }
+                }
+                walk(root)
+                found
+            }.getOrNull()
+
+            val resolved = ytmUrl ?: runCatching {
+                val enc = URLEncoder.encode(clean, "UTF-8")
+                val req = Request.Builder()
+                    .url("https://api.deezer.com/search/artist?q=$enc")
+                    .header("User-Agent", "Mozilla/5.0")
+                    .build()
+                http.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) return@use null
+                    val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("data") ?: return@use null
+                    arr.optJSONObject(0)?.optString("picture_big")?.takeIf { it.startsWith("http") }
+                }
+            }.getOrNull()
+
+            if (!resolved.isNullOrBlank()) {
+                artistPhotoCache[clean.lowercase()] = resolved
+            }
+            resolved
+        }
+
     suspend fun searchTracks(query: String, hl: String = "id", gl: String = "ID"): List<DesktopTrack> =
         withContext(Dispatchers.IO) {
-            val payload = JSONObject().apply {
+            val found = mutableListOf<DesktopTrack>()
+            val songsPayload = JSONObject().apply {
                 put("query", query)
-                put("params", "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D")
+                put("params", "EgWKAQIIAWoKEAMQBBAJEAoQBQ==")
                 put("context", webRemixContext(hl, gl))
             }
-            val root = postJson("$api/search?prettyPrint=false", payload)
-            val found = mutableListOf<DesktopTrack>()
-            collectTracksRecursive(root, found, limit = 30)
+            collectTracksRecursive(postJson("$api/search?prettyPrint=false", songsPayload), found, limit = 25)
+            if (found.size < 18) {
+                val allPayload = JSONObject().apply {
+                    put("query", query)
+                    put("context", webRemixContext(hl, gl))
+                }
+                collectTracksRecursive(postJson("$api/search?prettyPrint=false", allPayload), found, limit = 40)
+            }
             found.distinctBy { it.id }
         }
 
@@ -372,6 +512,11 @@ class YouTubeMusicDesktopClient {
             var lastErr = "Stream tidak tersedia"
             if (!innertubePlayerBlocked) {
                 val contexts = listOf(
+                    Triple(
+                        "ANDROID_MUSIC",
+                        "6.42.52",
+                        "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 13; Pixel 7) gzip"
+                    ),
                     Triple(
                         "ANDROID_VR",
                         "1.60.19",
@@ -409,15 +554,16 @@ class YouTubeMusicDesktopClient {
                                 val json = JSONObject(raw)
                                 val formats = json.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
                                 if (formats != null) {
-                                    data class Candidate(val url: String, val isMp4: Boolean, val bitrate: Int)
+                                    data class Candidate(val url: String, val isMp4: Boolean, val bitrate: Int, val sampleRate: Int)
                                     val list = mutableListOf<Candidate>()
                                     for (i in 0 until formats.length()) {
                                         val f = formats.optJSONObject(i) ?: continue
                                         val mime = f.optString("mimeType")
                                         val url = f.optString("url")
                                         val br = f.optInt("bitrate", 0)
+                                        val sr = f.optString("audioSampleRate", "44100").toIntOrNull() ?: 44100
                                         if (url.isNotBlank() && mime.startsWith("audio/")) {
-                                            list.add(Candidate(url, mime.contains("audio/mp4"), br))
+                                            list.add(Candidate(url, mime.contains("audio/mp4"), br, sr))
                                         }
                                     }
                                     val mp4 = list.filter { it.isMp4 }.ifEmpty { list }
@@ -427,6 +573,9 @@ class YouTubeMusicDesktopClient {
                                         else -> mp4.maxByOrNull { it.bitrate }
                                     }
                                     if (chosen != null) {
+                                        val kbps = (chosen.bitrate / 1000).coerceAtLeast(64)
+                                        resolvedBitrateKbps[chosen.url] = kbps
+                                        resolvedSampleRateHz[chosen.url] = chosen.sampleRate
                                         streamCache[cacheKey] = chosen.url to System.currentTimeMillis()
                                         return@withContext Result.success(chosen.url)
                                     }
@@ -466,32 +615,73 @@ class YouTubeMusicDesktopClient {
             Result.failure(Exception("Audio tidak tersedia: $lastErr"))
         }
 
-    suspend fun fetchLyrics(title: String, artist: String): List<DesktopLyricLine> =
+    suspend fun fetchRelatedTracks(
+        videoId: String,
+        title: String,
+        artist: String,
+        hl: String = "en",
+        gl: String = "ID",
+    ): List<DesktopTrack> = withContext(Dispatchers.IO) {
+        val q = "$artist $title mix".trim()
+        searchTracks(q, hl = hl, gl = gl).filter { it.id != videoId }.take(15)
+    }
+
+    suspend fun identifyBySnippet(snippet: String, hl: String = "en", gl: String = "ID"): List<DesktopTrack> =
+        searchTracks(snippet.trim(), hl = hl, gl = gl).take(12)
+
+    suspend fun resolveQueriesToTracks(queries: List<String>, hl: String = "en", gl: String = "ID"): List<DesktopTrack> =
+        withContext(Dispatchers.IO) {
+            val out = mutableListOf<DesktopTrack>()
+            for (q in queries.take(40)) {
+                val hit = searchTracks(q, hl = hl, gl = gl).firstOrNull()
+                if (hit != null && out.none { it.id == hit.id }) out.add(hit)
+            }
+            out
+        }
+
+    suspend fun fetchLyrics(title: String, artist: String, durationSec: Int = 0): List<DesktopLyricLine> =
         withContext(Dispatchers.IO) {
             val cleanT = title.replace(Regex("\\s*[\\(\\[].*?[\\)\\]]"), "").trim()
             val cleanA = artist.split(",", "&", "feat.", "ft.").firstOrNull()?.trim().orEmpty()
             val q = URLEncoder.encode("$cleanT $cleanA", "UTF-8")
             val req = Request.Builder().url("https://lrclib.net/api/search?q=$q").build()
-            runCatching {
+            val lrcRes = runCatching {
                 http.newCall(req).execute().use { res ->
                     val raw = res.body?.string().orEmpty()
                     val arr = JSONArray(raw)
-                    var out: List<DesktopLyricLine> = emptyList()
+                    var bestObj: JSONObject? = null
+                    var bestDiff = Int.MAX_VALUE
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
-                        val synced = obj.optString("syncedLyrics")
-                        if (synced.isNotBlank()) {
-                            out = parseLrc(synced)
-                            break
-                        }
-                        val plain = obj.optString("plainLyrics")
-                        if (plain.isNotBlank()) {
-                            out = plain.lines().filter { it.isNotBlank() }
-                                .map { DesktopLyricLine(0L, it) }
-                            break
+                        val d = obj.optInt("duration", 0)
+                        val diff = if (durationSec > 0 && d > 0) kotlin.math.abs(d - durationSec) else 0
+                        if (obj.optString("syncedLyrics").isNotBlank() && diff < bestDiff) {
+                            bestObj = obj
+                            bestDiff = diff
                         }
                     }
-                    out
+                    val chosen = bestObj ?: arr.optJSONObject(0)
+                    val synced = chosen?.optString("syncedLyrics").orEmpty()
+                    if (synced.isNotBlank()) {
+                        parseLrc(synced)
+                    } else {
+                        val plain = chosen?.optString("plainLyrics").orEmpty()
+                        if (plain.isNotBlank()) plain.lines().filter { it.isNotBlank() }.map { DesktopLyricLine(0L, it) } else emptyList()
+                    }
+                }
+            }.getOrDefault(emptyList())
+            if (lrcRes.isNotEmpty()) return@withContext lrcRes
+
+            runCatching {
+                val lpUrl = "https://lyricsplus.onrender.com/v2/lyrics/get?title=${URLEncoder.encode(cleanT, "UTF-8")}&artist=${URLEncoder.encode(cleanA, "UTF-8")}"
+                http.newCall(Request.Builder().url(lpUrl).build()).execute().use { res ->
+                    if (!res.isSuccessful) return@use emptyList()
+                    val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("lyrics") ?: return@use emptyList()
+                    (0 until arr.length()).mapNotNull { i ->
+                        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                        val txt = o.optString("text").trim()
+                        if (txt.isEmpty()) null else DesktopLyricLine(o.optLong("time", 0L), txt)
+                    }
                 }
             }.getOrDefault(emptyList())
         }

@@ -800,7 +800,7 @@ internal fun ArtistGridCard(
                         name.take(1).uppercase(),
                         fontSize = 36.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = primaryColor
+                        color = TextInk
                     )
                 }
             }
@@ -851,7 +851,7 @@ internal fun ArtistListRow(
                         name.take(1).uppercase(),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = primaryColor
+                        color = TextInk
                     )
                 }
             }
@@ -1486,7 +1486,8 @@ internal fun HistoryFullScreenOverlay(
                             text = {
                                 Text(
                                     lbl,
-                                    color = if (sortMode == id) primaryColor else TextInk
+                                    color = TextInk,
+                                    fontWeight = if (sortMode == id) FontWeight.Bold else FontWeight.Normal
                                 )
                             },
                             onClick = {
@@ -1676,7 +1677,7 @@ internal fun TopArtistsWithFriendsOverlay(
                                 Text(
                                     name.take(1).uppercase(),
                                     fontWeight = FontWeight.Bold,
-                                    color = primaryColor
+                                    color = TextInk
                                 )
                             }
                         }
@@ -2264,6 +2265,7 @@ internal fun shareRecapStoryCard(
 
     val outFile = java.io.File(context.cacheDir, "swara_recap_story.png")
     outFile.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+    bmp.recycle()
     val uri = androidx.core.content.FileProvider.getUriForFile(
         context,
         "${context.packageName}.fileprovider",
@@ -2274,5 +2276,5 @@ internal fun shareRecapStoryCard(
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "Share Recap Story"))
+    runCatching { context.startActivity(Intent.createChooser(intent, "Share Recap Story")) }
 }

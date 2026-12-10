@@ -15,12 +15,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -397,7 +401,7 @@ fun SwaraRightContextPanel(
                                         if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        CenteredText(currentTrack.title, primaryColor, 13.sp, FontWeight.Bold)
+                                        CenteredText(currentTrack.title, inkColor, 13.sp, FontWeight.Bold)
                                         CenteredText(currentTrack.artist, inkColor.copy(alpha = 0.65f), 11.sp)
                                     }
                                 }
@@ -481,6 +485,15 @@ fun SwaraFullLyricsView(
     lyrics: List<DesktopLyricLine>,
     posMs: Long,
     romanizeLyrics: Boolean,
+    lyricsTextSize: Int = 28,
+    lyricsLineSpacing: Float = 1.3f,
+    lyricsOffsetMs: Int = 0,
+    autoScrollLyrics: Boolean = true,
+    tapLyricsToSeek: Boolean = true,
+    blurInactiveLines: Boolean = false,
+    lyricsProgressiveBlur: Boolean = false,
+    lyricsAlignment: String = "center",
+    lyricsActiveAlignment: String = "center",
     primaryColor: Color,
     onClose: () -> Unit,
     onSeekMs: (Long) -> Unit,
@@ -526,14 +539,43 @@ fun SwaraFullLyricsView(
                     CenteredText("No synced lyrics available for this track.", Color.White.copy(alpha = 0.72f), 18.sp, FontWeight.SemiBold)
                 }
             } else {
-                val activeIdx = lyrics.indexOfLast { it.timeMs in 1..posMs }
+                val effectivePos = (posMs + lyricsOffsetMs).coerceAtLeast(0L)
+                val activeIdx = lyrics.indexOfLast { it.timeMs in 1..effectivePos }
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(activeIdx, autoScrollLyrics) {
+                    if (autoScrollLyrics && activeIdx >= 0) {
+                        runCatching { listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0)) }
+                    }
+                }
+                val activeSp = lyricsTextSize.sp
+                val inactiveSp = (lyricsTextSize * 0.8f).coerceAtLeast(16f).sp
+                val lineHeightSp = (lyricsTextSize * lyricsLineSpacing).sp
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy((14 * lyricsLineSpacing).dp),
                     contentPadding = PaddingValues(vertical = 24.dp)
                 ) {
                     itemsIndexed(lyrics) { i, line ->
                         val active = i == activeIdx
+                        val dist = if (activeIdx >= 0) kotlin.math.abs(i - activeIdx) else 1
+                        val lineAlpha = when {
+                            active -> 1f
+                            lyricsProgressiveBlur -> (0.72f - dist * 0.14f).coerceIn(0.16f, 0.72f)
+                            blurInactiveLines -> 0.26f
+                            else -> 0.52f
+                        }
+                        val alignKey = if (active) lyricsActiveAlignment else lyricsAlignment
+                        val colAlign = when (alignKey) {
+                            "start" -> Alignment.Start
+                            "end" -> Alignment.End
+                            else -> Alignment.CenterHorizontally
+                        }
+                        val textAlign = when (alignKey) {
+                            "start" -> androidx.compose.ui.text.style.TextAlign.Start
+                            "end" -> androidx.compose.ui.text.style.TextAlign.End
+                            else -> androidx.compose.ui.text.style.TextAlign.Center
+                        }
                         val rom = remember(line.text, romanizeLyrics) {
                             if (romanizeLyrics) SwaraLyricsParser.romanizeText(line.text) else ""
                         }
@@ -541,23 +583,37 @@ fun SwaraFullLyricsView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .pointerHoverIcon(PointerIcon.Hand)
-                                .clickable { if (line.timeMs > 0L) onSeekMs(line.timeMs) }
+                                .pointerHoverIcon(if (tapLyricsToSeek) PointerIcon.Hand else PointerIcon.Default)
+                                .clickable(enabled = tapLyricsToSeek && line.timeMs > 0L) { onSeekMs(line.timeMs) }
                                 .padding(vertical = 4.dp),
+                            horizontalAlignment = colAlign,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 line.text,
-                                color = if (active) Color.White else Color.White.copy(alpha = 0.48f),
-                                fontSize = if (active) 30.sp else 24.sp,
+                                color = Color.White.copy(alpha = lineAlpha),
+                                fontSize = if (active) activeSp else inactiveSp,
                                 fontWeight = FontWeight.Bold,
-                                lineHeight = if (active) 38.sp else 32.sp
+                                lineHeight = lineHeightSp,
+                                textAlign = textAlign,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             if (rom.isNotEmpty()) {
                                 Text(
                                     rom,
                                     color = Color.White.copy(alpha = 0.65f),
-                                    fontSize = 15.sp
+                                    fontSize = 15.sp,
+                                    textAlign = textAlign,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (line.translated.isNotBlank()) {
+                                Text(
+                                    line.translated,
+                                    color = Color(0xFF93C5FD).copy(alpha = 0.85f),
+                                    fontSize = 14.sp,
+                                    textAlign = textAlign,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
@@ -580,12 +636,16 @@ fun SwaraStatsScreenView(
     recentTracks: List<DesktopTrack>,
     songCounts: Map<String, Int>,
     artistCounts: Map<String, Int>,
+    artistImages: Map<String, String> = emptyMap(),
+    dailyPlayCounts: Map<String, Int> = emptyMap(),
     primaryColor: Color,
     cardColor: Color,
     inkColor: Color,
     onPlay: (List<DesktopTrack>, Int) -> Unit,
+    onOpenArtist: (String) -> Unit = {},
 ) {
     var rangeTab by remember { mutableStateOf(1) } // 0 = 7 days, 1 = 30 days, 2 = All
+    var showRecapOverlay by remember { mutableStateOf(false) }
     val topSongs = remember(songCounts, recentTracks) {
         val byId = recentTracks.associateBy { it.id }
         songCounts.entries
@@ -613,6 +673,8 @@ fun SwaraStatsScreenView(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(cardColor)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable { showRecapOverlay = true }
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -732,15 +794,19 @@ fun SwaraStatsScreenView(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    val baseBars = listOf(0.15f, 0.25f, 0.1f, 0.35f, 0.2f, 0.45f, 0.3f, 0.55f, 0.2f, 0.4f, 0.65f, 0.5f, 0.75f, if (totalPlays > 0) 0.9f else 0.12f)
-                    baseBars.forEachIndexed { idx, frac ->
-                        val barFrac = if (totalPlays == 0) 0.08f else frac
+                    val today = java.time.LocalDate.now()
+                    val last14 = (13 downTo 0).map { offset ->
+                        dailyPlayCounts[today.minusDays(offset.toLong()).toString()] ?: 0
+                    }
+                    val maxBar = (last14.maxOrNull() ?: 1).coerceAtLeast(1)
+                    last14.forEachIndexed { idx, cnt ->
+                        val barFrac = if (cnt > 0) (cnt.toFloat() / maxBar.toFloat()).coerceIn(0.14f, 1f) else 0.08f
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(barFrac)
                                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(if (idx == 13) primaryColor else inkColor.copy(alpha = 0.24f))
+                                .background(if (cnt > 0 || idx == 13) primaryColor else inkColor.copy(alpha = 0.2f))
                         )
                     }
                 }
@@ -779,12 +845,14 @@ fun SwaraStatsScreenView(
         if (topArtists.isNotEmpty()) {
             item { Text("Top Artists", color = inkColor, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             itemsIndexed(topArtists) { idx, (artist, cnt) ->
-                val sampleTrack = recentTracks.firstOrNull { it.artist.equals(artist, ignoreCase = true) }
-                val bmp = rememberArtwork(sampleTrack?.artworkUrl.orEmpty(), sampleTrack?.id.orEmpty())
+                val artistPhotoUrl = artistImages[artist].orEmpty()
+                val bmp = if (artistPhotoUrl.isNotBlank()) rememberArtwork(artistPhotoUrl, "artist_$artist") else null
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable { onOpenArtist(artist) }
                         .padding(vertical = 6.dp, horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -803,6 +871,215 @@ fun SwaraStatsScreenView(
             }
         }
     }
+
+    if (showRecapOverlay) {
+        DesktopRecapFullScreenOverlay(
+            totalMinutes = (totalSeconds / 60L).toInt().coerceAtLeast(1),
+            recentTracks = recentTracks,
+            topSongs = topSongs,
+            topArtists = topArtists.map { it.key to it.value },
+            artistImages = artistImages,
+            primaryColor = primaryColor,
+            cardColor = cardColor,
+            inkColor = inkColor,
+            onClose = { showRecapOverlay = false }
+        )
+    }
+}
+
+@Composable
+private fun DesktopRecapFullScreenOverlay(
+    totalMinutes: Int,
+    recentTracks: List<DesktopTrack>,
+    topSongs: List<Pair<DesktopTrack, Int>>,
+    topArtists: List<Pair<String, Int>>,
+    artistImages: Map<String, String>,
+    primaryColor: Color,
+    cardColor: Color,
+    inkColor: Color,
+    onClose: () -> Unit,
+) {
+    var slide by remember { mutableStateOf(0) }
+    val totalSlides = 6
+    val rankedSongs = if (topSongs.isNotEmpty()) topSongs else recentTracks.map { it to 1 }
+    val bgTop = primaryColor.copy(alpha = when (slide) { 0 -> 0.85f; 1 -> 0.72f; 2 -> 0.62f; 3 -> 0.80f; 4 -> 0.56f; else -> 0.85f })
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        Box(
+            modifier = Modifier
+                .width(520.dp)
+                .height(640.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Brush.verticalGradient(listOf(bgTop, Color(0xFF0A0E17))))
+                .padding(24.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(totalSlides) { idx ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(3.5.dp)
+                                .clip(CircleShape)
+                                .background(if (idx <= slide) Color.White else Color.White.copy(alpha = 0.25f))
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { slide = idx }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Your 2026 Swara Recap", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = onClose, modifier = Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))) {
+                        Icon(Icons.Rounded.Close, "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    when (slide) {
+                        0 -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("You listened for", color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp)
+                            Text("$totalMinutes", color = Color.White, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("minutes of music", color = Color(0xFFF7B538), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        1 -> {
+                            val top = rankedSongs.firstOrNull()
+                            val bmp = top?.first?.let { rememberArtwork(it.artworkUrl, it.id) }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("Your #1 top song", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+                                Box(Modifier.size(190.dp).clip(RoundedCornerShape(18.dp)).background(cardColor), contentAlignment = Alignment.Center) {
+                                    if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    else Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(56.dp))
+                                }
+                                Text(top?.first?.title ?: "No plays yet", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${top?.first?.artist ?: ""} • ${top?.second ?: 0} plays", color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp)
+                            }
+                        }
+                        2 -> {
+                            val topArt = topArtists.firstOrNull()
+                            val artUrl = topArt?.first?.let { artistImages[it] }.orEmpty()
+                            val bmp = if (artUrl.isNotBlank()) rememberArtwork(artUrl, "artist_${topArt?.first}") else null
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("Your #1 top artist", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+                                Box(Modifier.size(180.dp).clip(CircleShape).background(cardColor), contentAlignment = Alignment.Center) {
+                                    if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    else Icon(Icons.Rounded.Person, null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(64.dp))
+                                }
+                                Text(topArt?.first ?: "No plays yet", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text("${topArt?.second ?: 0} plays", color = Color(0xFFF7B538), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        3 -> Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Your Top 5 Songs", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            rankedSongs.take(5).forEachIndexed { i, (tr, cnt) ->
+                                val bmp = rememberArtwork(tr.artworkUrl, tr.id)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Text("${i + 1}", color = Color(0xFFF7B538), fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(20.dp))
+                                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(cardColor)) {
+                                        if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(tr.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(tr.artist, color = Color.White.copy(alpha = 0.68f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text("${cnt}x", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        4 -> Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Your Top 5 Artists", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            topArtists.take(5).forEachIndexed { i, (name, cnt) ->
+                                val artUrl = artistImages[name].orEmpty()
+                                val bmp = if (artUrl.isNotBlank()) rememberArtwork(artUrl, "artist_$name") else null
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Text("${i + 1}", color = Color(0xFFF7B538), fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(20.dp))
+                                    Box(Modifier.size(44.dp).clip(CircleShape).background(cardColor), contentAlignment = Alignment.Center) {
+                                        if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        else Icon(Icons.Rounded.Person, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
+                                    }
+                                    Text(name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text("$cnt plays", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("That's your 2026 Recap", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("$totalMinutes minutes • ${rankedSongs.size} top songs • ${topArtists.size} top artists", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp)
+                            rankedSongs.firstOrNull()?.let { (tr, _) ->
+                                Text("#1 Song: ${tr.title} — ${tr.artist}", color = Color(0xFFF7B538), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            topArtists.firstOrNull()?.let { (art, _) ->
+                                Text("#1 Artist: $art", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    SwaraOutlinedButton("Previous", Color.White, onClick = { if (slide > 0) slide-- })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (slide == totalSlides - 1) {
+                            SwaraOutlinedButton("Export PNG", Color.White, onClick = {
+                                exportDesktopRecapPng(totalMinutes, rankedSongs.firstOrNull(), topArtists)
+                            })
+                        }
+                        SwaraButton(if (slide < totalSlides - 1) "Next" else "Done", primaryColor, onClick = {
+                            if (slide < totalSlides - 1) slide++ else onClose()
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun exportDesktopRecapPng(
+    totalMinutes: Int,
+    topSong: Pair<DesktopTrack, Int>?,
+    topArtists: List<Pair<String, Int>>,
+) {
+    runCatching {
+        val w = 1080
+        val h = 1920
+        val img = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val g = img.createGraphics()
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g.paint = java.awt.GradientPaint(0f, 0f, java.awt.Color(15, 23, 42), 0f, h.toFloat(), java.awt.Color(29, 78, 216))
+        g.fillRect(0, 0, w, h)
+        g.color = java.awt.Color(247, 181, 56)
+        g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 34)
+        g.drawString("SWARA RECAP", 88, 190)
+        g.color = java.awt.Color.WHITE
+        g.font = java.awt.Font("Serif", java.awt.Font.BOLD, 78)
+        g.drawString("Your Recap 2026", 88, 305)
+        g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 120)
+        g.drawString("$totalMinutes min", 88, 520)
+        topSong?.let { (tr, cnt) ->
+            g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 38)
+            g.drawString("#1 Song: ${tr.title.take(30)}", 88, 760)
+            g.color = java.awt.Color(203, 213, 225)
+            g.font = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 30)
+            g.drawString("${tr.artist} • $cnt plays", 88, 820)
+        }
+        g.color = java.awt.Color.WHITE
+        g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 42)
+        g.drawString("Top Artists", 88, 980)
+        topArtists.take(5).forEachIndexed { idx, (art, cnt) ->
+            g.font = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 34)
+            g.drawString("${idx + 1}. $art ($cnt plays)", 88, 1060 + idx * 70)
+        }
+        g.dispose()
+        val fd = java.awt.FileDialog(null as java.awt.Frame?, "Save Swara Recap PNG", java.awt.FileDialog.SAVE).apply {
+            file = "swara_recap_2026.png"
+            isVisible = true
+        }
+        val dir = fd.directory ?: return@runCatching
+        val name = fd.file ?: "swara_recap_2026.png"
+        javax.imageio.ImageIO.write(img, "png", java.io.File(dir, name))
+    }
 }
 
 
@@ -820,6 +1097,15 @@ fun SwaraPlaylistDetailView(
     inkColor: Color,
     onPlay: (List<DesktopTrack>, Int) -> Unit,
     onToggleLike: (DesktopTrack) -> Unit,
+    onAddToQueue: (List<DesktopTrack>) -> Unit = {},
+    onDownloadAll: (List<DesktopTrack>) -> Unit = {},
+    onEditCover: (String) -> Unit = {},
+    onResetCover: (String) -> Unit = {},
+    onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
+    onSortPlaylist: (String, String) -> Unit = { _, _ -> },
+    onRemoveTrack: (String, String) -> Unit = { _, _ -> },
+    onMoveTrack: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onExportM3u: (DesktopPlaylist) -> Unit = {},
     onDeletePlaylist: (String) -> Unit,
 ) {
     if (playlist == null) {
@@ -828,15 +1114,24 @@ fun SwaraPlaylistDetailView(
         }
         return
     }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameText by remember(playlist.id, playlist.name) { mutableStateOf(playlist.name) }
+    var sortIndex by remember { mutableStateOf(0) }
+    val customCoverBmp = remember(playlist.customCoverPath) {
+        if (playlist.customCoverPath.isBlank()) null
+        else runCatching {
+            val f = java.io.File(playlist.customCoverPath)
+            if (f.exists()) org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() else null
+        }.getOrNull()
+    }
     val coverTrack = playlist.tracks.firstOrNull()
-    val coverBmp = rememberArtwork(coverTrack?.artworkUrl.orEmpty(), coverTrack?.id.orEmpty())
+    val coverBmp = customCoverBmp ?: rememberArtwork(coverTrack?.artworkUrl.orEmpty(), coverTrack?.id.orEmpty())
     val artAccent = remember(coverTrack?.id, coverBmp) { extractArtworkAccent(coverBmp) ?: primaryColor }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
     ) {
-        // Header matching reference
         item {
             Row(
                 modifier = Modifier
@@ -848,7 +1143,12 @@ fun SwaraPlaylistDetailView(
                 horizontalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(168.dp).clip(RoundedCornerShape(12.dp)).background(cardColor),
+                    modifier = Modifier
+                        .size(168.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cardColor)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable { onEditCover(playlist.id) },
                     contentAlignment = Alignment.Center
                 ) {
                     if (coverBmp != null) {
@@ -856,30 +1156,64 @@ fun SwaraPlaylistDetailView(
                     } else {
                         Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = inkColor.copy(alpha = 0.45f), modifier = Modifier.size(54.dp))
                     }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xAA000000))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Rounded.Edit, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            CenteredText("Cover", Color.White, 10.sp, FontWeight.SemiBold)
+                        }
+                    }
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CenteredText("My Playlist", inkColor.copy(alpha = 0.75f), 12.sp, FontWeight.SemiBold)
                     Text(playlist.name, color = inkColor, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                     CenteredText("${playlist.tracks.size} songs", inkColor.copy(alpha = 0.72f), 13.sp)
                     Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (playlist.tracks.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .height(38.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White)
+                                    .background(primaryColor)
                                     .pointerHoverIcon(PointerIcon.Hand)
                                     .clickable { onPlay(playlist.tracks, 0) }
                                     .padding(horizontal = 20.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Rounded.PlayArrow, null, tint = Color(0xFF0A0E17), modifier = Modifier.size(18.dp))
-                                    CenteredText("Play", Color(0xFF0A0E17), 13.sp, FontWeight.Bold)
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    CenteredText("Play", Color.White, 13.sp, FontWeight.Bold)
                                 }
                             }
                             SwaraOutlinedButton("Shuffle", inkColor, { onPlay(playlist.tracks.shuffled(), 0) }, Icons.Rounded.Shuffle)
+                            SwaraOutlinedButton("Queue", inkColor, { onAddToQueue(playlist.tracks) }, Icons.AutoMirrored.Rounded.QueueMusic)
+                            SwaraOutlinedButton("Download", inkColor, { onDownloadAll(playlist.tracks) }, Icons.Rounded.Download)
+                            SwaraOutlinedButton("Export .m3u", inkColor, { onExportM3u(playlist) }, Icons.Rounded.IosShare)
+                        }
+                        SwaraOutlinedButton("Edit Cover", inkColor, { onEditCover(playlist.id) }, Icons.Rounded.Image)
+                        if (playlist.customCoverPath.isNotBlank()) {
+                            SwaraOutlinedButton("Reset Cover", inkColor, { onResetCover(playlist.id) })
+                        }
+                        IconButton(onClick = { showRenameDialog = true }, modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand)) {
+                            Icon(Icons.Rounded.Edit, "Rename Playlist", tint = inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                        }
+                        if (playlist.tracks.size > 1) {
+                            IconButton(
+                                onClick = {
+                                    sortIndex = (sortIndex + 1) % 2
+                                    onSortPlaylist(playlist.id, if (sortIndex == 0) "title" else "artist")
+                                },
+                                modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Sort, "Sort Tracks", tint = inkColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                            }
                         }
                         IconButton(onClick = { onDeletePlaylist(playlist.id) }, modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand)) {
                             Icon(Icons.Rounded.DeleteOutline, "Delete Playlist", tint = Color(0xFFF87171), modifier = Modifier.size(20.dp))
@@ -925,14 +1259,14 @@ fun SwaraPlaylistDetailView(
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CenteredText("${idx + 1}", if (isCur) primaryColor else inkColor.copy(alpha = 0.65f), 13.sp, modifier = Modifier.width(34.dp))
+                    CenteredText("${idx + 1}", if (isCur) inkColor else inkColor.copy(alpha = 0.65f), 13.sp, modifier = Modifier.width(34.dp))
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(cardColor), contentAlignment = Alignment.Center) {
                             if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             if (isCur && isPlaying) AnimatedEqualizerBars(primaryColor)
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            CenteredText(tr.title, if (isCur) primaryColor else inkColor, 13.sp, FontWeight.SemiBold)
+                            CenteredText(tr.title, inkColor, 13.sp, FontWeight.SemiBold)
                             CenteredText(tr.artist, inkColor.copy(alpha = 0.65f), 11.sp)
                         }
                     }
@@ -945,9 +1279,49 @@ fun SwaraPlaylistDetailView(
                             modifier = Modifier.size(17.dp)
                         )
                     }
+                    if (sortIndex == 0) {
+                        IconButton(onClick = { if (idx > 0) onMoveTrack(playlist.id, idx, idx - 1) }, enabled = idx > 0, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = inkColor.copy(alpha = if (idx > 0) 0.7f else 0.25f), modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { if (idx < playlist.tracks.lastIndex) onMoveTrack(playlist.id, idx, idx + 1) }, enabled = idx < playlist.tracks.lastIndex, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = inkColor.copy(alpha = if (idx < playlist.tracks.lastIndex) 0.7f else 0.25f), modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    IconButton(onClick = { onRemoveTrack(playlist.id, tr.id) }, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            "Remove from playlist",
+                            tint = inkColor.copy(alpha = 0.55f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
+    }
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            containerColor = cardColor,
+            title = { Text("Rename Playlist", color = inkColor, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    placeholder = { Text("Playlist name") }
+                )
+            },
+            confirmButton = {
+                SwaraButton("Save", primaryColor, onClick = {
+                    onRenamePlaylist(playlist.id, renameText)
+                    showRenameDialog = false
+                })
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel", color = inkColor) }
+            }
+        )
     }
 }
 
@@ -977,6 +1351,89 @@ fun SwaraTooltipIconButton(
             modifier = Modifier.size(size).pointerHoverIcon(PointerIcon.Hand),
             content = content
         )
+    }
+}
+
+@Composable
+fun SwaraColorWheelPicker(
+    selectedColor: Color,
+    inkColor: Color,
+    onColorSelected: (Color) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hueColors = remember {
+        listOf(
+            Color.Red,
+            Color.Yellow,
+            Color.Green,
+            Color.Cyan,
+            Color.Blue,
+            Color.Magenta,
+            Color.Red
+        )
+    }
+    var knobFrac by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+
+    fun pickAt(pos: Offset, width: Float, height: Float) {
+        val cx = width * 0.5f
+        val cy = height * 0.5f
+        val radius = (minOf(width, height) * 0.5f).coerceAtLeast(1f)
+        val dx = pos.x - cx
+        val dy = pos.y - cy
+        val dist = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtMost(radius)
+        val sat = (dist / radius).coerceIn(0f, 1f)
+        var angleDeg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+        if (angleDeg < 0f) angleDeg += 360f
+        val awtColor = java.awt.Color.getHSBColor(angleDeg / 360f, sat, 0.96f)
+        knobFrac = Offset(
+            (cx + kotlin.math.cos(Math.toRadians(angleDeg.toDouble())).toFloat() * dist) / width,
+            (cy + kotlin.math.sin(Math.toRadians(angleDeg.toDouble())).toFloat() * dist) / height
+        )
+        onColorSelected(Color(awtColor.red, awtColor.green, awtColor.blue))
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .size(132.dp)
+                .clip(CircleShape)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .pointerInput(Unit) {
+                    detectTapGestures { offset -> pickAt(offset, size.width.toFloat(), size.height.toFloat()) }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        pickAt(change.position, size.width.toFloat(), size.height.toFloat())
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(brush = Brush.sweepGradient(hueColors))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White, Color.White.copy(alpha = 0f)),
+                        center = center,
+                        radius = size.minDimension * 0.5f
+                    )
+                )
+                val kx = knobFrac.x * size.width
+                val ky = knobFrac.y * size.height
+                drawCircle(color = Color.White, radius = 7.dp.toPx(), center = Offset(kx, ky), style = Stroke(width = 2.5.dp.toPx()))
+                drawCircle(color = selectedColor, radius = 5.dp.toPx(), center = Offset(kx, ky))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(selectedColor).border(1.dp, inkColor.copy(alpha = 0.25f), CircleShape))
+                Text("Custom Color", color = inkColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("Drag or tap anywhere on the color wheel to customize your accent.", color = inkColor.copy(alpha = 0.65f), fontSize = 11.sp)
+        }
     }
 }
 
