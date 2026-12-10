@@ -178,6 +178,9 @@ internal object SwaraUpdater {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching { context.startActivity(installIntent); true }.getOrDefault(false)
+        return runCatching {
+            context.startActivity(installIntent)
+            true
+        }.getOrDefault(false)
     }
 }
