@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -38,7 +37,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -242,7 +240,9 @@ internal fun SettingsScreen(
     var showLogsDialog by remember { mutableStateOf(false) }
     var activeSubPage by remember { mutableStateOf("") }
 
-    androidx.activity.compose.BackHandler(enabled = activeSubPage.isNotEmpty() && !suppressBackHandler) {
+    androidx.activity.compose.BackHandler(
+        enabled = activeSubPage.isNotEmpty() && !suppressBackHandler
+    ) {
         activeSubPage = ""
     }
 
@@ -271,7 +271,12 @@ internal fun SettingsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = if (activeSubPage.isEmpty()) 16.dp else 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                .padding(
+                    start = if (activeSubPage.isEmpty()) 16.dp else 8.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 8.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (activeSubPage.isNotEmpty()) {
@@ -359,1334 +364,1341 @@ internal fun SettingsScreen(
                     modifier = Modifier.padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            listOf(
-                                "dark" to S.dark,
-                                "light" to S.light,
-                                "amoled" to "AMOLED"
-                            ).forEach { (id, label) ->
-                                val selected = themeMode == id
-                                val bg by androidx.compose.animation.animateColorAsState(
-                                    if (selected) primaryColor else TextInk.copy(alpha = 0.08f),
-                                    tween(180),
-                                    label = "tmBg"
-                                )
-                                Surface(
-                                    color = bg,
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.weight(
-                                        1f
-                                    ).clip(
-                                        RoundedCornerShape(50)
-                                    ).clickable { onSelectThemeMode(id) }
-                                ) {
-                                    Text(
-                                        label,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else TextInk,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(BUILTIN_ACCENTS) { acc ->
-                                val selected = acc.id == accentId
-                                Surface(
-                                    color = if (selected) {
-                                        Color(
-                                            acc.primaryHex
-                                        )
-                                    } else {
-                                        TextInk.copy(alpha = 0.08f)
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.clip(
-                                        RoundedCornerShape(50)
-                                    ).clickable { onSelectAccent(acc.id) }
-                                ) {
-                                    Text(
-                                        acc.name,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else TextInk,
-                                        modifier = Modifier.padding(
-                                            horizontal = 14.dp,
-                                            vertical = 7.dp
-                                        )
-                                    )
-                                }
-                            }
-                            item {
-                                val selected = accentId == "artwork"
-                                Surface(
-                                    color = if (selected) {
-                                        primaryColor
-                                    } else {
-                                        TextInk.copy(
-                                            alpha = 0.08f
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.clip(
-                                        RoundedCornerShape(50)
-                                    ).clickable { onSelectAccent("artwork") }
-                                ) {
-                                    Text(
-                                        "Dynamic Cover",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else TextInk,
-                                        modifier = Modifier.padding(
-                                            horizontal = 14.dp,
-                                            vertical = 7.dp
-                                        )
-                                    )
-                                }
-                            }
-                            item {
-                                val selected = accentId == "custom"
-                                Surface(
-                                    color = if (selected) {
-                                        Color(
-                                            customAccentHex
-                                        )
-                                    } else {
-                                        TextInk.copy(alpha = 0.08f)
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.clip(
-                                        RoundedCornerShape(50)
-                                    ).clickable { showColorPicker = true }
-                                ) {
-                                    Text(
-                                        S.customColor,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else TextInk,
-                                        modifier = Modifier.padding(
-                                            horizontal = 14.dp,
-                                            vertical = 7.dp
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf(
+                            "dark" to S.dark,
+                            "light" to S.light,
+                            "amoled" to "AMOLED"
+                        ).forEach { (id, label) ->
+                            val selected = themeMode == id
+                            val bg by androidx.compose.animation.animateColorAsState(
+                                if (selected) primaryColor else TextInk.copy(alpha = 0.08f),
+                                tween(180),
+                                label = "tmBg"
+                            )
+                            Surface(
+                                color = bg,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(
+                                    1f
+                                ).clip(
+                                    RoundedCornerShape(50)
+                                ).clickable { onSelectThemeMode(id) }
+                            ) {
                                 Text(
-                                    S.dynamicIsland,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    if (!hasOverlay) S.dynamicIslandHintOff else S.dynamicIslandHintOn,
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = dynamicIslandEnabled && hasOverlay,
-                                onCheckedChange = { checked ->
-                                    hasOverlay = Settings.canDrawOverlays(context)
-                                    if (checked && !hasOverlay) {
-                                        onToggleDynamicIsland(true)
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                Uri.parse("package:${context.packageName}")
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    } else {
-                                        onToggleDynamicIsland(checked)
-                                    }
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        ParityChipRow(
-                            title = "Palette Style",
-                            options = listOf(
-                                "tonal" to "Tonal",
-                                "vibrant" to "Vibrant",
-                                "expressive" to "Expressive",
-                                "mono" to "Mono"
-                            ),
-                            selected = paletteStyle,
-                            primaryColor = primaryColor,
-                            onSelect = onSelectPaletteStyle
-                        )
-                        ParityChipRow(
-                            title = "Card Corners",
-                            options = listOf(
-                                "sharp" to "Sharp",
-                                "medium" to "Medium",
-                                "round" to "Round"
-                            ),
-                            selected = cardCornerStyle,
-                            primaryColor = primaryColor,
-                            onSelect = onSelectCardCornerStyle
-                        )
-                        ParityChipRow(
-                            title = "Start Page",
-                            options = listOf(
-                                "home" to "Home",
-                                "library" to "Library",
-                                "stats" to "Stats"
-                            ),
-                            selected = startPage,
-                            primaryColor = primaryColor,
-                            onSelect = onSelectStartPage
-                        )
-                        ParitySwitchRow(
-                            "Compact List Density",
-                            "Tighter spacing on track lists",
-                            listDensityCompact,
-                            primaryColor,
-                            onToggleListDensityCompact
-                        )
-                        ParitySwitchRow(
-                            "Show Greeting on Home",
-                            "Display time-of-day greeting",
-                            showGreetingOnHome,
-                            primaryColor,
-                            onToggleShowGreetingOnHome
-                        )
-                        ParitySwitchRow(
-                            "Show Recent Quick Picks",
-                            "Display recent 2x2 grid on Home",
-                            showRecentOnHome,
-                            primaryColor,
-                            onToggleShowRecentOnHome
-                        )
-                        ParityChipRow(
-                            title = "Custom Text Color",
-                            options = listOf(
-                                "0" to "Auto",
-                                "4294111720" to "Sand",
-                                "4287878653" to "Sky",
-                                "4280064912" to "Mint"
-                            ),
-                            selected = customInkHex.toString(),
-                            primaryColor = primaryColor,
-                            onSelect = { onSelectCustomInkHex(it.toLongOrNull() ?: 0L) }
-                        )
-                        if (dynamicIslandEnabled) {
-                            HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-                            Text(
-                                "Dynamic Island Style",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = primaryColor
-                            )
-                            ParityChipRow(
-                                title = "Island Theme",
-                                options = listOf(
-                                    "artwork" to "Cover",
-                                    "app" to "App",
-                                    "dark" to "Dark",
-                                    "light" to "Light"
-                                ),
-                                selected = islandTheme,
-                                primaryColor = primaryColor,
-                                onSelect = onSelectIslandTheme
-                            )
-                            ParityChipRow(
-                                title = "Island Shape",
-                                options = listOf(
-                                    "square" to "Square",
-                                    "circle" to "Circle",
-                                    "vinyl" to "Vinyl"
-                                ),
-                                selected = islandShape,
-                                primaryColor = primaryColor,
-                                onSelect = onSelectIslandShape
-                            )
-                            ParityChipRow(
-                                title = "Island Size",
-                                options = listOf(
-                                    "small" to "Small",
-                                    "medium" to "Medium",
-                                    "large" to "Large"
-                                ),
-                                selected = islandSize,
-                                primaryColor = primaryColor,
-                                onSelect = onSelectIslandSize
-                            )
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    "Island Opacity (${(islandOpacity * 100).toInt()}%)",
-                                    fontWeight = FontWeight.SemiBold,
+                                    label,
                                     fontSize = 13.sp,
-                                    color = TextInk
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else TextInk,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
                                 )
-                                Slider(
-                                    value = islandOpacity,
-                                    onValueChange = onChangeIslandOpacity,
-                                    valueRange = 0.4f..1.0f,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = primaryColor,
-                                        activeTrackColor = primaryColor
-                                    )
-                                )
-                            }
-                            ParitySwitchRow(
-                                "Island: Show Artist",
-                                "Show artist below title",
-                                islandShowArtist,
-                                primaryColor
-                            ) {
-                                onToggleIslandOption("island_show_artist", it)
-                            }
-                            ParitySwitchRow(
-                                "Island: Show Lyrics",
-                                "Show active lyric line",
-                                islandShowLyrics,
-                                primaryColor
-                            ) {
-                                onToggleIslandOption("island_show_lyrics", it)
-                            }
-                            ParitySwitchRow(
-                                "Island: Show Heart",
-                                "Show like button",
-                                islandShowHeart,
-                                primaryColor
-                            ) {
-                                onToggleIslandOption("island_show_heart", it)
-                            }
-                            ParitySwitchRow(
-                                "Island: Show Progress",
-                                "Show duration bar",
-                                islandShowProgress,
-                                primaryColor
-                            ) {
-                                onToggleIslandOption("island_show_progress", it)
-                            }
-                            ParitySwitchRow(
-                                "Island: Show Equalizer",
-                                "Show animated wave bars",
-                                islandShowEqualizer,
-                                primaryColor
-                            ) {
-                                onToggleIslandOption("island_show_equalizer", it)
                             }
                         }
                     }
-                }
-
-            if (activeSubPage == "audio") {
-                Column(
-                    modifier = Modifier.padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                        SettingsFlatRow(
-                            Icons.Default.Tune,
-                            S.soundStyleBtn,
-                            primaryColor,
-                            onClick = onOpenSoundStyle
-                        )
-                        SettingsFlatRow(
-                            Icons.Default.GraphicEq,
-                            S.eqBtn,
-                            primaryColor,
-                            onClick = onOpenEq
-                        )
-                        Text(
-                            "Crossfade / Gapless",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextInk.copy(alpha = 0.72f)
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            listOf(
-                                0 to "Gapless",
-                                2 to "2s",
-                                4 to "4s",
-                                6 to "6s",
-                                10 to "10s",
-                                12 to "12s"
-                            ).forEach { (sec, lbl) ->
-                                val sel = crossfadeSeconds == sec
-                                Surface(
-                                    color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.weight(
-                                        1f
-                                    ).clip(
-                                        RoundedCornerShape(50)
-                                    ).clickable { onSelectCrossfade(sec) }
-                                ) {
-                                    Text(
-                                        lbl,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (sel) Color.White else TextInk,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 7.dp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(BUILTIN_ACCENTS) { acc ->
+                            val selected = acc.id == accentId
+                            Surface(
+                                color = if (selected) {
+                                    Color(
+                                        acc.primaryHex
                                     )
+                                } else {
+                                    TextInk.copy(alpha = 0.08f)
+                                },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clip(
+                                    RoundedCornerShape(50)
+                                ).clickable { onSelectAccent(acc.id) }
+                            ) {
+                                Text(
+                                    acc.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else TextInk,
+                                    modifier = Modifier.padding(
+                                        horizontal = 14.dp,
+                                        vertical = 7.dp
+                                    )
+                                )
+                            }
+                        }
+                        item {
+                            val selected = accentId == "artwork"
+                            Surface(
+                                color = if (selected) {
+                                    primaryColor
+                                } else {
+                                    TextInk.copy(
+                                        alpha = 0.08f
+                                    )
+                                },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clip(
+                                    RoundedCornerShape(50)
+                                ).clickable { onSelectAccent("artwork") }
+                            ) {
+                                Text(
+                                    "Dynamic Cover",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else TextInk,
+                                    modifier = Modifier.padding(
+                                        horizontal = 14.dp,
+                                        vertical = 7.dp
+                                    )
+                                )
+                            }
+                        }
+                        item {
+                            val selected = accentId == "custom"
+                            Surface(
+                                color = if (selected) {
+                                    Color(
+                                        customAccentHex
+                                    )
+                                } else {
+                                    TextInk.copy(alpha = 0.08f)
+                                },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clip(
+                                    RoundedCornerShape(50)
+                                ).clickable { showColorPicker = true }
+                            ) {
+                                Text(
+                                    S.customColor,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else TextInk,
+                                    modifier = Modifier.padding(
+                                        horizontal = 14.dp,
+                                        vertical = 7.dp
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                S.dynamicIsland,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                if (!hasOverlay) S.dynamicIslandHintOff else S.dynamicIslandHintOn,
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = dynamicIslandEnabled && hasOverlay,
+                            onCheckedChange = { checked ->
+                                hasOverlay = Settings.canDrawOverlays(context)
+                                if (checked && !hasOverlay) {
+                                    onToggleDynamicIsland(true)
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } else {
+                                    onToggleDynamicIsland(checked)
                                 }
-                            }
-                        }
-                        val sleepLabel = when {
-                            sleepAtEndOfTrack -> "Sleep Timer: End of Track"
-                            sleepRemainingSec > 0 -> "Sleep Timer: ${formatMs(
-                                sleepRemainingSec * 1000L
-                            )}"
-                            else -> S.sleepTimerOff
-                        }
-                        SettingsFlatRow(
-                            Icons.Default.Bedtime,
-                            sleepLabel,
-                            primaryColor,
-                            onClick = onCycleSleepTimer
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Translate,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Romanize Lyrics",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Romaji & Hangul below lyrics",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = romanizeLyrics,
-                                onCheckedChange = onToggleRomanizeLyrics,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.GTranslate,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Translate Lyrics",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Terjemahkan lirik ke bahasa aplikasi",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = translateLyrics,
-                                onCheckedChange = onToggleTranslateLyrics,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
+                    }
+                    ParityChipRow(
+                        title = "Palette Style",
+                        options = listOf(
+                            "tonal" to "Tonal",
+                            "vibrant" to "Vibrant",
+                            "expressive" to "Expressive",
+                            "mono" to "Mono"
+                        ),
+                        selected = paletteStyle,
+                        primaryColor = primaryColor,
+                        onSelect = onSelectPaletteStyle
+                    )
+                    ParityChipRow(
+                        title = "Card Corners",
+                        options = listOf(
+                            "sharp" to "Sharp",
+                            "medium" to "Medium",
+                            "round" to "Round"
+                        ),
+                        selected = cardCornerStyle,
+                        primaryColor = primaryColor,
+                        onSelect = onSelectCardCornerStyle
+                    )
+                    ParityChipRow(
+                        title = "Start Page",
+                        options = listOf(
+                            "home" to "Home",
+                            "library" to "Library",
+                            "stats" to "Stats"
+                        ),
+                        selected = startPage,
+                        primaryColor = primaryColor,
+                        onSelect = onSelectStartPage
+                    )
+                    ParitySwitchRow(
+                        "Compact List Density",
+                        "Tighter spacing on track lists",
+                        listDensityCompact,
+                        primaryColor,
+                        onToggleListDensityCompact
+                    )
+                    ParitySwitchRow(
+                        "Show Greeting on Home",
+                        "Display time-of-day greeting",
+                        showGreetingOnHome,
+                        primaryColor,
+                        onToggleShowGreetingOnHome
+                    )
+                    ParitySwitchRow(
+                        "Show Recent Quick Picks",
+                        "Display recent 2x2 grid on Home",
+                        showRecentOnHome,
+                        primaryColor,
+                        onToggleShowRecentOnHome
+                    )
+                    ParityChipRow(
+                        title = "Custom Text Color",
+                        options = listOf(
+                            "0" to "Auto",
+                            "4294111720" to "Sand",
+                            "4287878653" to "Sky",
+                            "4280064912" to "Mint"
+                        ),
+                        selected = customInkHex.toString(),
+                        primaryColor = primaryColor,
+                        onSelect = { onSelectCustomInkHex(it.toLongOrNull() ?: 0L) }
+                    )
+                    if (dynamicIslandEnabled) {
+                        HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+                        Text(
+                            "Dynamic Island Style",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = primaryColor
+                        )
                         ParityChipRow(
-                            title = "Lyrics Font Size",
+                            title = "Island Theme",
+                            options = listOf(
+                                "artwork" to "Cover",
+                                "app" to "App",
+                                "dark" to "Dark",
+                                "light" to "Light"
+                            ),
+                            selected = islandTheme,
+                            primaryColor = primaryColor,
+                            onSelect = onSelectIslandTheme
+                        )
+                        ParityChipRow(
+                            title = "Island Shape",
+                            options = listOf(
+                                "square" to "Square",
+                                "circle" to "Circle",
+                                "vinyl" to "Vinyl"
+                            ),
+                            selected = islandShape,
+                            primaryColor = primaryColor,
+                            onSelect = onSelectIslandShape
+                        )
+                        ParityChipRow(
+                            title = "Island Size",
                             options = listOf(
                                 "small" to "Small",
                                 "medium" to "Medium",
                                 "large" to "Large"
                             ),
-                            selected = lyricsFontSize,
+                            selected = islandSize,
                             primaryColor = primaryColor,
-                            onSelect = onSelectLyricsFontSize
+                            onSelect = onSelectIslandSize
                         )
-                        ParitySwitchRow(
-                            "Dim Inactive Lyrics",
-                            "Lower opacity for non-active lines",
-                            lyricsBlurInactive,
-                            primaryColor,
-                            onToggleLyricsBlurInactive
-                        )
-                        ParitySwitchRow(
-                            "Auto-Scroll Lyrics",
-                            "Follow synced lyric lines",
-                            autoScrollLyrics,
-                            primaryColor,
-                            onToggleAutoScrollLyrics
-                        )
-                        ParitySwitchRow(
-                            "Tap Lyrics to Seek",
-                            "Jump to timestamp when tapping a line",
-                            tapLyricsToSeek,
-                            primaryColor,
-                            onToggleTapLyricsToSeek
-                        )
-                        ParityChipRow(
-                            title = "Lyrics Offset",
-                            options = listOf("-500" to "-0.5s", "0" to "0ms", "500" to "+0.5s"),
-                            selected = lyricsOffsetMs.toString(),
-                            primaryColor = primaryColor,
-                            onSelect = { onSelectLyricsOffsetMs(it.toIntOrNull() ?: 0) }
-                        )
-                        ParitySwitchRow(
-                            "Squiggly Seekbar",
-                            "Animated wave progress bar in player",
-                            squigglySeekbarEnabled,
-                            primaryColor,
-                            onToggleSquigglySeekbar
-                        )
-                        ParitySwitchRow(
-                            "Autoplay Similar",
-                            "Queue related tracks when queue ends",
-                            autoplaySimilar,
-                            primaryColor,
-                            onToggleAutoplaySimilar
-                        )
-                        ParityChipRow(
-                            title = "Previous Restarts Track",
-                            options = listOf(
-                                "0" to "Never",
-                                "3" to "3s",
-                                "5" to "5s",
-                                "10" to "10s"
-                            ),
-                            selected = prevRestartsAfterSec.toString(),
-                            primaryColor = primaryColor,
-                            onSelect = { onSelectPrevRestartsAfterSec(it.toIntOrNull() ?: 3) }
-                        )
-                        ParityChipRow(
-                            title = "Seek Step",
-                            options = listOf(
-                                "5" to "5s",
-                                "10" to "10s",
-                                "15" to "15s",
-                                "30" to "30s"
-                            ),
-                            selected = seekDurationSec.toString(),
-                            primaryColor = primaryColor,
-                            onSelect = { onSelectSeekDurationSec(it.toIntOrNull() ?: 10) }
-                        )
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                "Playback Speed (${String.format(
-                                    java.util.Locale.US,
-                                    "%.2fx",
-                                    playbackSpeed
-                                )})",
+                                "Island Opacity (${(islandOpacity * 100).toInt()}%)",
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
                                 color = TextInk
                             )
                             Slider(
-                                value = playbackSpeed.coerceIn(0.5f, 2.0f),
-                                onValueChange = onChangePlaybackSpeed,
-                                valueRange = 0.5f..2.0f,
+                                value = islandOpacity,
+                                onValueChange = onChangeIslandOpacity,
+                                valueRange = 0.4f..1.0f,
                                 colors = SliderDefaults.colors(
                                     thumbColor = primaryColor,
                                     activeTrackColor = primaryColor
                                 )
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        ParitySwitchRow(
+                            "Island: Show Artist",
+                            "Show artist below title",
+                            islandShowArtist,
+                            primaryColor
                         ) {
-                            Icon(
-                                Icons.Default.FastForward,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Skip Silence",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Lewati jeda hening otomatis",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = skipSilenceEnabled,
-                                onCheckedChange = onToggleSkipSilence,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
+                            onToggleIslandOption("island_show_artist", it)
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        ParitySwitchRow(
+                            "Island: Show Lyrics",
+                            "Show active lyric line",
+                            islandShowLyrics,
+                            primaryColor
                         ) {
-                            Icon(
-                                Icons.Default.Equalizer,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Audio Normalization",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Seimbangkan volume antar lagu",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = audioNormalizationEnabled,
-                                onCheckedChange = onToggleAudioNormalization,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
+                            onToggleIslandOption("island_show_lyrics", it)
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        ParitySwitchRow(
+                            "Island: Show Heart",
+                            "Show like button",
+                            islandShowHeart,
+                            primaryColor
                         ) {
-                            Icon(
-                                Icons.Default.SkipNext,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "SponsorBlock",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Lewati intro/outro non-musik otomatis",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = sponsorBlockEnabled,
-                                onCheckedChange = onToggleSponsorBlock,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
+                            onToggleIslandOption("island_show_heart", it)
                         }
-                        Text(
-                            "Content Filter",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextInk.copy(alpha = 0.72f)
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
+                        ParitySwitchRow(
+                            "Island: Show Progress",
+                            "Show duration bar",
+                            islandShowProgress,
+                            primaryColor
                         ) {
-                            listOf(
-                                "all" to "Semua",
-                                "sfw" to "SFW",
-                                "explicit" to "Explicit"
-                            ).forEach { (id, lbl) ->
-                                val sel = contentFilterMode == id
-                                Surface(
-                                    color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.weight(
-                                        1f
-                                    ).clip(
-                                        RoundedCornerShape(50)
-                                    ).clickable { onSelectContentFilter(id) }
-                                ) {
-                                    Text(
-                                        lbl,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (sel) Color.White else TextInk,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 7.dp)
-                                    )
-                                }
-                            }
+                            onToggleIslandOption("island_show_progress", it)
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        ParitySwitchRow(
+                            "Island: Show Equalizer",
+                            "Show animated wave bars",
+                            islandShowEqualizer,
+                            primaryColor
                         ) {
-                            Icon(
-                                Icons.Default.FilterAlt,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Filter AI Content",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Sembunyikan lagu AI-generated di hasil cari",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = filterAiContent,
-                                onCheckedChange = onToggleFilterAiContent,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Download,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Auto-Download Liked (Wi-Fi)",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Unduh otomatis lagu yang di-Like saat Wi-Fi",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = autoDownloadLikedWifi,
-                                onCheckedChange = onToggleAutoDownloadLikedWifi,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Automix Crossfade",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Kurva transisi equal-power ala DJ",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = automixEnabled,
-                                onCheckedChange = onToggleAutomix,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        val (activeDevName, isUsbConnected) = remember(activeSubPage) {
-                            com.swara.nativeapp.data.SwaraHiResAudio.describeActiveOutputDevice(
-                                context
-                            )
-                        }
-                        val supportsBitPerfect = android.os.Build.VERSION.SDK_INT >= 28
-                        val usbSubtitle = when {
-                            !supportsBitPerfect -> "Perlu Android 9+ (perangkat ini Android ${android.os.Build.VERSION.RELEASE})"
-                            isUsbConnected && android.os.Build.VERSION.SDK_INT >= 34 -> "USB DAC terdeteksi: $activeDevName (Bit-Perfect)"
-                            isUsbConnected -> "USB DAC terdeteksi: $activeDevName (Direct Route)"
-                            else -> "Siap otomatis saat USB DAC dicolok (Android 9+ / 14+ Bit-Perfect)"
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Usb,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Bit-Perfect USB DAC",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    usbSubtitle,
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = supportsBitPerfect && bitPerfectUsbEnabled,
-                                enabled = supportsBitPerfect,
-                                onCheckedChange = onToggleBitPerfectUsb,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        var showSourcesDialog by remember { mutableStateOf(false) }
-                        val sourcesSummary = buildString {
-                            if (jiosaavnEnabled) append("JioSaavn 320k \u2022 ")
-                            append("YouTube Music")
-                            if (losslessModuleUrl.isNotBlank()) append(" \u2022 Addon")
-                        }
-                        SettingsFlatRow(
-                            Icons.Default.Extension,
-                            "Sources ($sourcesSummary)",
-                            primaryColor,
-                            onClick = { showSourcesDialog = true }
-                        )
-                        if (showSourcesDialog) {
-                            var addonDraft by remember { mutableStateOf(losslessModuleUrl) }
-                            var addonStatus by remember { mutableStateOf<String?>(null) }
-                            val modScope = rememberCoroutineScope()
-                            AlertDialog(
-                                onDismissRequest = { showSourcesDialog = false },
-                                containerColor = CardDark,
-                                titleContentColor = TextInk,
-                                textContentColor = TextInk,
-                                title = { Text("Sources (Urutan Sumber Audio)") },
-                                text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    "1. File Lokal & Addon Lossless",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 14.sp
-                                                )
-                                                Text(
-                                                    "FLAC/ALAC/WAV/DSD lokal + server Addon/WebDAV",
-                                                    fontSize = 11.sp,
-                                                    color = TextInk.copy(alpha = 0.6f)
-                                                )
-                                            }
-                                            Text(
-                                                if (addonDraft.isNotBlank()) "Addon Aktif" else "Lokal",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = primaryColor
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    "2. JioSaavn (320 kbps AAC)",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 14.sp
-                                                )
-                                                Text(
-                                                    "Kualitas streaming 320 kbps (bila lagu cocok)",
-                                                    fontSize = 11.sp,
-                                                    color = TextInk.copy(alpha = 0.6f)
-                                                )
-                                            }
-                                            Switch(
-                                                checked = jiosaavnEnabled,
-                                                onCheckedChange = onToggleJioSaavn,
-                                                colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = Color.White,
-                                                    checkedTrackColor = primaryColor
-                                                )
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    "3. YouTube Music (Fallback)",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 14.sp
-                                                )
-                                                Text(
-                                                    "Opus/AAC (~160–256 kbps) • Katalog penuh & Radio",
-                                                    fontSize = 11.sp,
-                                                    color = TextInk.copy(alpha = 0.6f)
-                                                )
-                                            }
-                                            Text(
-                                                "Aktif",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = primaryColor
-                                            )
-                                        }
-                                        HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
-                                        Text(
-                                            "URL Server Addon / WebDAV FLAC (Opsional)",
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            "Tempel URL modul FLAC/ALAC atau direktori WebDAV agar streaming memakai sumber lossless eksternal.",
-                                            fontSize = 11.sp,
-                                            color = TextInk.copy(alpha = 0.6f)
-                                        )
-                                        OutlinedTextField(
-                                            value = addonDraft,
-                                            onValueChange = { addonDraft = it },
-                                            placeholder = { Text("https://... (opsional)") },
-                                            singleLine = true
-                                        )
-                                        if (addonDraft.isNotBlank()) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    addonStatus = "Menguji koneksi..."
-                                                    modScope.launch(
-                                                        kotlinx.coroutines.Dispatchers.IO
-                                                    ) {
-                                                        val r = com.swara.nativeapp.data.SwaraHiResAudio
-                                                            .testLosslessModule(addonDraft)
-                                                        addonStatus = r.getOrElse {
-                                                            "Gagal: ${it.message ?: "Error"}"
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) { Text("Test Koneksi", color = TextInk) }
-                                        }
-                                        if (addonStatus != null) {
-                                            Text(
-                                                addonStatus!!,
-                                                fontSize = 12.sp,
-                                                color = TextInk
-                                            )
-                                        }
-                                        if (losslessModules.isNotEmpty()) {
-                                            HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
-                                            Text(
-                                                "Saved Source Modules",
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 12.sp,
-                                                color = TextInk
-                                            )
-                                            losslessModules.forEach { mod ->
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(
-                                                        6.dp
-                                                    )
-                                                ) {
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            mod.name,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = TextInk
-                                                        )
-                                                        Text(
-                                                            mod.lastStatus.ifBlank {
-                                                                mod.url
-                                                            },
-                                                            fontSize = 10.sp,
-                                                            color = TextInk.copy(
-                                                                alpha = 0.6f
-                                                            ),
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    TextButton(onClick = {
-                                                        onTestLosslessModule(mod.id)
-                                                    }) {
-                                                        Text(
-                                                            "Test",
-                                                            fontSize = 11.sp,
-                                                            color = primaryColor
-                                                        )
-                                                    }
-                                                    Switch(
-                                                        checked = mod.enabled,
-                                                        onCheckedChange = {
-                                                            onToggleLosslessModule(
-                                                                mod.id,
-                                                                it
-                                                            )
-                                                        }
-                                                    )
-                                                    IconButton(
-                                                        onClick = {
-                                                            onRemoveLosslessModule(
-                                                                mod.id
-                                                            )
-                                                        },
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Default.Delete,
-                                                            contentDescription = "Remove",
-                                                            tint = Color(0xFFFF8A80),
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if (addonDraft.isNotBlank()) {
-                                            TextButton(
-                                                onClick = {
-                                                    onAddLosslessModule(
-                                                        "Addon ${losslessModules.size + 1}",
-                                                        addonDraft
-                                                    )
-                                                    addonDraft = ""
-                                                }
-                                            ) {
-                                                Text(
-                                                    "+ Add as Source Module",
-                                                    fontSize = 12.sp,
-                                                    color = TextInk
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        onSaveLosslessModuleUrl(addonDraft)
-                                        showSourcesDialog = false
-                                    }) { Text("Simpan", color = TextInk) }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { showSourcesDialog = false }) {
-                                        Text("Batal", color = TextInk)
-                                    }
-                                }
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Stream,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Direct Source Stream",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Putar langsung dari sumber tanpa cache lagu lokal",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = directSourceStreamEnabled,
-                                onCheckedChange = onToggleDirectSourceStream,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        val (spatialActive, spatialSub) = remember(activeSubPage) {
-                            com.swara.nativeapp.data.SwaraHiResAudio.describeSpatialAudioStatus(
-                                context
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.SurroundSound,
-                                contentDescription = null,
-                                tint = TextInk.copy(alpha = if (spatialActive) 1f else 0.55f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Dolby Atmos / Spatial Audio",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk.copy(alpha = if (spatialActive) 1f else 0.65f)
-                                )
-                                Text(
-                                    spatialSub,
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.55f)
-                                )
-                            }
-                            Switch(
-                                checked = spatialActive,
-                                enabled = false,
-                                onCheckedChange = {},
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
-                        }
-                        Text(
-                            "On Wi-Fi: ${if (audioQualityWifi == "lossless" || audioQualityWifi == "high") "320K MAX" else audioQualityWifi.uppercase()}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextInk.copy(alpha = 0.72f)
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            listOf(
-                                "high" to "320k Max",
-                                "medium" to "Normal",
-                                "low" to "Hemat"
-                            ).forEach { (id, lbl) ->
-                                val sel = audioQualityWifi == id || (id == "high" && audioQualityWifi == "lossless")
-                                Surface(
-                                    color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.weight(
-                                        1f
-                                    ).clip(RoundedCornerShape(50)).clickable {
-                                        onSelectNetworkQuality(id, audioQualityMobile)
-                                        onSelectAudioQuality(id)
-                                    }
-                                ) {
-                                    Text(
-                                        lbl,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (sel) Color.White else TextInk,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 7.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            "On Mobile Data: ${if (audioQualityMobile == "lossless" || audioQualityMobile == "high") "320K MAX" else audioQualityMobile.uppercase()}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextInk.copy(alpha = 0.72f)
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            listOf(
-                                "high" to "320k Max",
-                                "medium" to "Normal",
-                                "low" to "Hemat"
-                            ).forEach { (id, lbl) ->
-                                val sel = audioQualityMobile == id || (id == "high" && audioQualityMobile == "lossless")
-                                Surface(
-                                    color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.weight(
-                                        1f
-                                    ).clip(RoundedCornerShape(50)).clickable {
-                                        onSelectNetworkQuality(audioQualityWifi, id)
-                                    }
-                                ) {
-                                    Text(
-                                        lbl,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (sel) Color.White else TextInk,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 7.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            "Streaming maks. 320 kbps AAC (JioSaavn) atau Opus/AAC (YouTube). File lokal FLAC/WAV selalu diputar Lossless native.",
-                            fontSize = 11.sp,
-                            color = TextInk.copy(alpha = 0.55f),
-                            lineHeight = 15.sp
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.BatterySaver,
-                                contentDescription = null,
-                                tint = TextInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Hardware Audio Offload",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Serahkan decoding audio ke DSP hardware saat layar mati (hemat baterai)",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = audioOffloadEnabled,
-                                onCheckedChange = onToggleAudioOffload,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primaryColor
-                                )
-                            )
+                            onToggleIslandOption("island_show_equalizer", it)
                         }
                     }
                 }
+            }
+
+            if (activeSubPage == "audio") {
+                Column(
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFlatRow(
+                        Icons.Default.Tune,
+                        S.soundStyleBtn,
+                        primaryColor,
+                        onClick = onOpenSoundStyle
+                    )
+                    SettingsFlatRow(
+                        Icons.Default.GraphicEq,
+                        S.eqBtn,
+                        primaryColor,
+                        onClick = onOpenEq
+                    )
+                    Text(
+                        "Crossfade / Gapless",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextInk.copy(alpha = 0.72f)
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf(
+                            0 to "Gapless",
+                            2 to "2s",
+                            4 to "4s",
+                            6 to "6s",
+                            10 to "10s",
+                            12 to "12s"
+                        ).forEach { (sec, lbl) ->
+                            val sel = crossfadeSeconds == sec
+                            Surface(
+                                color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(
+                                    1f
+                                ).clip(
+                                    RoundedCornerShape(50)
+                                ).clickable { onSelectCrossfade(sec) }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (sel) Color.White else TextInk,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    val sleepLabel = when {
+                        sleepAtEndOfTrack -> "Sleep Timer: End of Track"
+                        sleepRemainingSec > 0 -> "Sleep Timer: ${formatMs(
+                            sleepRemainingSec * 1000L
+                        )}"
+                        else -> S.sleepTimerOff
+                    }
+                    SettingsFlatRow(
+                        Icons.Default.Bedtime,
+                        sleepLabel,
+                        primaryColor,
+                        onClick = onCycleSleepTimer
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Translate,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Romanize Lyrics",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Romaji & Hangul below lyrics",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = romanizeLyrics,
+                            onCheckedChange = onToggleRomanizeLyrics,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.GTranslate,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Translate Lyrics",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Terjemahkan lirik ke bahasa aplikasi",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = translateLyrics,
+                            onCheckedChange = onToggleTranslateLyrics,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    ParityChipRow(
+                        title = "Lyrics Font Size",
+                        options = listOf(
+                            "small" to "Small",
+                            "medium" to "Medium",
+                            "large" to "Large"
+                        ),
+                        selected = lyricsFontSize,
+                        primaryColor = primaryColor,
+                        onSelect = onSelectLyricsFontSize
+                    )
+                    ParitySwitchRow(
+                        "Dim Inactive Lyrics",
+                        "Lower opacity for non-active lines",
+                        lyricsBlurInactive,
+                        primaryColor,
+                        onToggleLyricsBlurInactive
+                    )
+                    ParitySwitchRow(
+                        "Auto-Scroll Lyrics",
+                        "Follow synced lyric lines",
+                        autoScrollLyrics,
+                        primaryColor,
+                        onToggleAutoScrollLyrics
+                    )
+                    ParitySwitchRow(
+                        "Tap Lyrics to Seek",
+                        "Jump to timestamp when tapping a line",
+                        tapLyricsToSeek,
+                        primaryColor,
+                        onToggleTapLyricsToSeek
+                    )
+                    ParityChipRow(
+                        title = "Lyrics Offset",
+                        options = listOf("-500" to "-0.5s", "0" to "0ms", "500" to "+0.5s"),
+                        selected = lyricsOffsetMs.toString(),
+                        primaryColor = primaryColor,
+                        onSelect = { onSelectLyricsOffsetMs(it.toIntOrNull() ?: 0) }
+                    )
+                    ParitySwitchRow(
+                        "Squiggly Seekbar",
+                        "Animated wave progress bar in player",
+                        squigglySeekbarEnabled,
+                        primaryColor,
+                        onToggleSquigglySeekbar
+                    )
+                    ParitySwitchRow(
+                        "Autoplay Similar",
+                        "Queue related tracks when queue ends",
+                        autoplaySimilar,
+                        primaryColor,
+                        onToggleAutoplaySimilar
+                    )
+                    ParityChipRow(
+                        title = "Previous Restarts Track",
+                        options = listOf(
+                            "0" to "Never",
+                            "3" to "3s",
+                            "5" to "5s",
+                            "10" to "10s"
+                        ),
+                        selected = prevRestartsAfterSec.toString(),
+                        primaryColor = primaryColor,
+                        onSelect = { onSelectPrevRestartsAfterSec(it.toIntOrNull() ?: 3) }
+                    )
+                    ParityChipRow(
+                        title = "Seek Step",
+                        options = listOf(
+                            "5" to "5s",
+                            "10" to "10s",
+                            "15" to "15s",
+                            "30" to "30s"
+                        ),
+                        selected = seekDurationSec.toString(),
+                        primaryColor = primaryColor,
+                        onSelect = { onSelectSeekDurationSec(it.toIntOrNull() ?: 10) }
+                    )
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(
+                            "Playback Speed (${String.format(
+                                java.util.Locale.US,
+                                "%.2fx",
+                                playbackSpeed
+                            )})",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = TextInk
+                        )
+                        Slider(
+                            value = playbackSpeed.coerceIn(0.5f, 2.0f),
+                            onValueChange = onChangePlaybackSpeed,
+                            valueRange = 0.5f..2.0f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = primaryColor,
+                                activeTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.FastForward,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Skip Silence",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Lewati jeda hening otomatis",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = skipSilenceEnabled,
+                            onCheckedChange = onToggleSkipSilence,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Equalizer,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Audio Normalization",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Seimbangkan volume antar lagu",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = audioNormalizationEnabled,
+                            onCheckedChange = onToggleAudioNormalization,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.SkipNext,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "SponsorBlock",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Lewati intro/outro non-musik otomatis",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = sponsorBlockEnabled,
+                            onCheckedChange = onToggleSponsorBlock,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Text(
+                        "Content Filter",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextInk.copy(alpha = 0.72f)
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf(
+                            "all" to "Semua",
+                            "sfw" to "SFW",
+                            "explicit" to "Explicit"
+                        ).forEach { (id, lbl) ->
+                            val sel = contentFilterMode == id
+                            Surface(
+                                color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(
+                                    1f
+                                ).clip(
+                                    RoundedCornerShape(50)
+                                ).clickable { onSelectContentFilter(id) }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (sel) Color.White else TextInk,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.FilterAlt,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Filter AI Content",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Sembunyikan lagu AI-generated di hasil cari",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = filterAiContent,
+                            onCheckedChange = onToggleFilterAiContent,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Download,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Auto-Download Liked (Wi-Fi)",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Unduh otomatis lagu yang di-Like saat Wi-Fi",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = autoDownloadLikedWifi,
+                            onCheckedChange = onToggleAutoDownloadLikedWifi,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Automix Crossfade",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Kurva transisi equal-power ala DJ",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = automixEnabled,
+                            onCheckedChange = onToggleAutomix,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    val (activeDevName, isUsbConnected) = remember(activeSubPage) {
+                        com.swara.nativeapp.data.SwaraHiResAudio.describeActiveOutputDevice(
+                            context
+                        )
+                    }
+                    val supportsBitPerfect = android.os.Build.VERSION.SDK_INT >= 28
+                    val usbSubtitle = when {
+                        !supportsBitPerfect -> "Perlu Android 9+ (perangkat ini Android ${android.os.Build.VERSION.RELEASE})"
+                        isUsbConnected && android.os.Build.VERSION.SDK_INT >= 34 -> "USB DAC terdeteksi: $activeDevName (Bit-Perfect)"
+                        isUsbConnected -> "USB DAC terdeteksi: $activeDevName (Direct Route)"
+                        else -> "Siap otomatis saat USB DAC dicolok (Android 9+ / 14+ Bit-Perfect)"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Usb,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Bit-Perfect USB DAC",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                usbSubtitle,
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = supportsBitPerfect && bitPerfectUsbEnabled,
+                            enabled = supportsBitPerfect,
+                            onCheckedChange = onToggleBitPerfectUsb,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    var showSourcesDialog by remember { mutableStateOf(false) }
+                    val sourcesSummary = buildString {
+                        if (jiosaavnEnabled) append("JioSaavn 320k \u2022 ")
+                        append("YouTube Music")
+                        if (losslessModuleUrl.isNotBlank()) append(" \u2022 Addon")
+                    }
+                    SettingsFlatRow(
+                        Icons.Default.Extension,
+                        "Sources ($sourcesSummary)",
+                        primaryColor,
+                        onClick = { showSourcesDialog = true }
+                    )
+                    if (showSourcesDialog) {
+                        var addonDraft by remember { mutableStateOf(losslessModuleUrl) }
+                        var addonStatus by remember { mutableStateOf<String?>(null) }
+                        val modScope = rememberCoroutineScope()
+                        AlertDialog(
+                            onDismissRequest = { showSourcesDialog = false },
+                            containerColor = CardDark,
+                            titleContentColor = TextInk,
+                            textContentColor = TextInk,
+                            title = { Text("Sources (Urutan Sumber Audio)") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "1. File Lokal & Addon Lossless",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                "FLAC/ALAC/WAV/DSD lokal + server Addon/WebDAV",
+                                                fontSize = 11.sp,
+                                                color = TextInk.copy(alpha = 0.6f)
+                                            )
+                                        }
+                                        Text(
+                                            if (addonDraft.isNotBlank()) "Addon Aktif" else "Lokal",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = primaryColor
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "2. JioSaavn (320 kbps AAC)",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                "Kualitas streaming 320 kbps (bila lagu cocok)",
+                                                fontSize = 11.sp,
+                                                color = TextInk.copy(alpha = 0.6f)
+                                            )
+                                        }
+                                        Switch(
+                                            checked = jiosaavnEnabled,
+                                            onCheckedChange = onToggleJioSaavn,
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.White,
+                                                checkedTrackColor = primaryColor
+                                            )
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "3. YouTube Music (Fallback)",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                "Opus/AAC (~160–256 kbps) • Katalog penuh & Radio",
+                                                fontSize = 11.sp,
+                                                color = TextInk.copy(alpha = 0.6f)
+                                            )
+                                        }
+                                        Text(
+                                            "Aktif",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = primaryColor
+                                        )
+                                    }
+                                    HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
+                                    Text(
+                                        "URL Server Addon / WebDAV FLAC (Opsional)",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        "Tempel URL modul FLAC/ALAC atau direktori WebDAV agar streaming memakai sumber lossless eksternal.",
+                                        fontSize = 11.sp,
+                                        color = TextInk.copy(alpha = 0.6f)
+                                    )
+                                    OutlinedTextField(
+                                        value = addonDraft,
+                                        onValueChange = { addonDraft = it },
+                                        placeholder = { Text("https://... (opsional)") },
+                                        singleLine = true
+                                    )
+                                    if (addonDraft.isNotBlank()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                addonStatus = "Menguji koneksi..."
+                                                modScope.launch(
+                                                    kotlinx.coroutines.Dispatchers.IO
+                                                ) {
+                                                    val r = com.swara.nativeapp.data.SwaraHiResAudio
+                                                        .testLosslessModule(addonDraft)
+                                                    addonStatus = r.getOrElse {
+                                                        "Gagal: ${it.message ?: "Error"}"
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Test Koneksi", color = TextInk) }
+                                    }
+                                    if (addonStatus != null) {
+                                        Text(
+                                            addonStatus!!,
+                                            fontSize = 12.sp,
+                                            color = TextInk
+                                        )
+                                    }
+                                    if (losslessModules.isNotEmpty()) {
+                                        HorizontalDivider(color = TextInk.copy(alpha = 0.1f))
+                                        Text(
+                                            "Saved Source Modules",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = TextInk
+                                        )
+                                        losslessModules.forEach { mod ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(
+                                                    6.dp
+                                                )
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        mod.name,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = TextInk
+                                                    )
+                                                    Text(
+                                                        mod.lastStatus.ifBlank {
+                                                            mod.url
+                                                        },
+                                                        fontSize = 10.sp,
+                                                        color = TextInk.copy(
+                                                            alpha = 0.6f
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                TextButton(onClick = {
+                                                    onTestLosslessModule(mod.id)
+                                                }) {
+                                                    Text(
+                                                        "Test",
+                                                        fontSize = 11.sp,
+                                                        color = primaryColor
+                                                    )
+                                                }
+                                                Switch(
+                                                    checked = mod.enabled,
+                                                    onCheckedChange = {
+                                                        onToggleLosslessModule(
+                                                            mod.id,
+                                                            it
+                                                        )
+                                                    }
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        onRemoveLosslessModule(
+                                                            mod.id
+                                                        )
+                                                    },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Delete,
+                                                        contentDescription = "Remove",
+                                                        tint = Color(0xFFFF8A80),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (addonDraft.isNotBlank()) {
+                                        TextButton(
+                                            onClick = {
+                                                onAddLosslessModule(
+                                                    "Addon ${losslessModules.size + 1}",
+                                                    addonDraft
+                                                )
+                                                addonDraft = ""
+                                            }
+                                        ) {
+                                            Text(
+                                                "+ Add as Source Module",
+                                                fontSize = 12.sp,
+                                                color = TextInk
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    onSaveLosslessModuleUrl(addonDraft)
+                                    showSourcesDialog = false
+                                }) { Text("Simpan", color = TextInk) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showSourcesDialog = false }) {
+                                    Text("Batal", color = TextInk)
+                                }
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Stream,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Direct Source Stream",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Putar langsung dari sumber tanpa cache lagu lokal",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = directSourceStreamEnabled,
+                            onCheckedChange = onToggleDirectSourceStream,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    val (spatialActive, spatialSub) = remember(activeSubPage) {
+                        com.swara.nativeapp.data.SwaraHiResAudio.describeSpatialAudioStatus(
+                            context
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.SurroundSound,
+                            contentDescription = null,
+                            tint = TextInk.copy(alpha = if (spatialActive) 1f else 0.55f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Dolby Atmos / Spatial Audio",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk.copy(alpha = if (spatialActive) 1f else 0.65f)
+                            )
+                            Text(
+                                spatialSub,
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.55f)
+                            )
+                        }
+                        Switch(
+                            checked = spatialActive,
+                            enabled = false,
+                            onCheckedChange = {},
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                    Text(
+                        "On Wi-Fi: ${if (audioQualityWifi == "lossless" || audioQualityWifi == "high") "320K MAX" else audioQualityWifi.uppercase()}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextInk.copy(alpha = 0.72f)
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf(
+                            "high" to "320k Max",
+                            "medium" to "Normal",
+                            "low" to "Hemat"
+                        ).forEach { (id, lbl) ->
+                            val sel = audioQualityWifi == id || (id == "high" && audioQualityWifi == "lossless")
+                            Surface(
+                                color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(
+                                    1f
+                                ).clip(RoundedCornerShape(50)).clickable {
+                                    onSelectNetworkQuality(id, audioQualityMobile)
+                                    onSelectAudioQuality(id)
+                                }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (sel) Color.White else TextInk,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "On Mobile Data: ${if (audioQualityMobile == "lossless" || audioQualityMobile == "high") "320K MAX" else audioQualityMobile.uppercase()}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextInk.copy(alpha = 0.72f)
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf(
+                            "high" to "320k Max",
+                            "medium" to "Normal",
+                            "low" to "Hemat"
+                        ).forEach { (id, lbl) ->
+                            val sel = audioQualityMobile == id || (id == "high" && audioQualityMobile == "lossless")
+                            Surface(
+                                color = if (sel) primaryColor else TextInk.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(
+                                    1f
+                                ).clip(RoundedCornerShape(50)).clickable {
+                                    onSelectNetworkQuality(audioQualityWifi, id)
+                                }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (sel) Color.White else TextInk,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "Streaming maks. 320 kbps AAC (JioSaavn) atau Opus/AAC (YouTube). File lokal FLAC/WAV selalu diputar Lossless native.",
+                        fontSize = 11.sp,
+                        color = TextInk.copy(alpha = 0.55f),
+                        lineHeight = 15.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.BatterySaver,
+                            contentDescription = null,
+                            tint = TextInk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Hardware Audio Offload",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Serahkan decoding audio ke DSP hardware saat layar mati (hemat baterai)",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Switch(
+                            checked = audioOffloadEnabled,
+                            onCheckedChange = onToggleAudioOffload,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryColor
+                            )
+                        )
+                    }
+                }
+            }
 
             if (activeSubPage == "integrations") {
                 Column(
                     modifier = Modifier.padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Radio,
-                                contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "MediaSession Scrobble Broadcast",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = TextInk
-                                )
-                                Text(
-                                    "Aktif otomatis untuk Pano Scrobbler / aplikasi Last.fm Android",
-                                    fontSize = 12.sp,
-                                    color = TextInk.copy(alpha = 0.6f)
-                                )
-                            }
-                            Surface(
-                                color = primaryColor.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    "Aktif",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextInk,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        SettingsFlatRow(
-                            Icons.Default.Group,
-                            ltLabel,
-                            primaryColor,
-                            onClick = onOpenListenTogether
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Radio,
+                            contentDescription = null,
+                            tint = primaryColor,
+                            modifier = Modifier.size(22.dp)
                         )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "MediaSession Scrobble Broadcast",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = TextInk
+                            )
+                            Text(
+                                "Aktif otomatis untuk Pano Scrobbler / aplikasi Last.fm Android",
+                                fontSize = 12.sp,
+                                color = TextInk.copy(alpha = 0.6f)
+                            )
+                        }
+                        Surface(
+                            color = primaryColor.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "Aktif",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextInk,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
+                    SettingsFlatRow(
+                        Icons.Default.Group,
+                        ltLabel,
+                        primaryColor,
+                        onClick = onOpenListenTogether
+                    )
                 }
+            }
 
             if (activeSubPage == "region") {
                 Column(
                     modifier = Modifier.padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(S.language, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextInk)
+                    Text(
+                        S.language,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextInk
+                    )
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Surface(
                             color = TextInk.copy(alpha = 0.06f),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { langExpanded = true }
+                            modifier = Modifier.fillMaxWidth().clip(
+                                RoundedCornerShape(12.dp)
+                            ).clickable { langExpanded = true }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
@@ -1698,7 +1710,11 @@ internal fun SettingsScreen(
                                     color = TextInk,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextInk)
+                                Icon(
+                                    Icons.Default.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = TextInk
+                                )
                             }
                         }
                         DropdownMenu(
@@ -1725,12 +1741,21 @@ internal fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(S.countryRegion, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextInk)
+                    Text(
+                        S.countryRegion,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextInk
+                    )
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Surface(
                             color = TextInk.copy(alpha = 0.06f),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { countryExpanded = true }
+                            modifier = Modifier.fillMaxWidth().clip(
+                                RoundedCornerShape(12.dp)
+                            ).clickable {
+                                countryExpanded = true
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
@@ -1742,7 +1767,11 @@ internal fun SettingsScreen(
                                     color = TextInk,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextInk)
+                                Icon(
+                                    Icons.Default.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = TextInk
+                                )
                             }
                         }
                         DropdownMenu(
@@ -1772,264 +1801,264 @@ internal fun SettingsScreen(
             }
 
             if (activeSubPage == "backup") {
-            var backupMessage by remember { mutableStateOf<String?>(null) }
-            val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
-                    "application/json"
-                )
-            ) { uri ->
-                if (uri != null) onExportBackup(uri) { backupMessage = it }
-            }
-            val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-            ) { uri ->
-                if (uri != null) onImportBackup(uri) { backupMessage = it }
-            }
-            val qrSyncLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                com.journeyapps.barcodescanner.ScanContract()
-            ) { result ->
-                val raw = result.contents
-                if (!raw.isNullOrBlank()) {
-                    onScanQrSync(raw) { backupMessage = it }
+                var backupMessage by remember { mutableStateOf<String?>(null) }
+                val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+                        "application/json"
+                    )
+                ) { uri ->
+                    if (uri != null) onExportBackup(uri) { backupMessage = it }
                 }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) onImportBackup(uri) { backupMessage = it }
+                }
+                val qrSyncLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    com.journeyapps.barcodescanner.ScanContract()
+                ) { result ->
+                    val raw = result.contents
+                    if (!raw.isNullOrBlank()) {
+                        onScanQrSync(raw) { backupMessage = it }
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { exportLauncher.launch("swara-backup.json") },
-                        shape = RoundedCornerShape(50),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            TextInk.copy(alpha = 0.22f)
-                        ),
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            "Backup Data",
-                            fontSize = 12.sp,
-                            color = TextInk,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                        shape = RoundedCornerShape(50),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            primaryColor.copy(alpha = 0.6f)
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            "Restore Data",
-                            fontSize = 12.sp,
-                            color = TextInk,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                OutlinedButton(
-                    onClick = {
-                        val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
-                            setPrompt("Arahkan kamera ke QR Code di Swara Desktop")
-                            setBeepEnabled(false)
-                            setOrientationLocked(false)
+                        OutlinedButton(
+                            onClick = { exportLauncher.launch("swara-backup.json") },
+                            shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                TextInk.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "Backup Data",
+                                fontSize = 12.sp,
+                                color = TextInk,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
-                        qrSyncLauncher.launch(opts)
-                    },
-                    shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        primaryColor.copy(alpha = 0.75f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        "Scan QR Sync ke Desktop",
-                        fontSize = 12.sp,
-                        color = TextInk,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                backupMessage?.let { msg ->
-                    Text(
-                        msg,
-                        fontSize = 11.sp,
-                        color = primaryColor,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-                HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
-                ParitySwitchRow(
-                    "Save Listen History",
-                    "Record recently played & stats",
-                    saveListenHistory,
-                    primaryColor,
-                    onToggleSaveListenHistory
-                )
-                ParitySwitchRow(
-                    "Save Search History",
-                    "Remember recent search queries",
-                    saveSearchHistory,
-                    primaryColor,
-                    onToggleSaveSearchHistory
-                )
-                ParitySwitchRow(
-                    "Hide Video Songs",
-                    "Filter music videos from lists",
-                    hideVideoSongs,
-                    primaryColor,
-                    onToggleHideVideoSongs
-                )
-                ParitySwitchRow(
-                    "Hide Short Songs",
-                    "Skip clips shorter than 30s",
-                    hideShortSongs,
-                    primaryColor,
-                    onToggleHideShortSongs
-                )
-                ParitySwitchRow(
-                    "Diagnostic Logging",
-                    "Record local playback/API events",
-                    diagnosticLogging,
-                    primaryColor,
-                    onToggleDiagnosticLogging
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                            shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                primaryColor.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "Restore Data",
+                                fontSize = 12.sp,
+                                color = TextInk,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                     OutlinedButton(
-                        onClick = { showBlocklistDialog = true },
+                        onClick = {
+                            val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
+                                setPrompt("Arahkan kamera ke QR Code di Swara Desktop")
+                                setBeepEnabled(false)
+                                setOrientationLocked(false)
+                            }
+                            qrSyncLauncher.launch(opts)
+                        },
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.weight(1f)
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            primaryColor.copy(alpha = 0.75f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "Blocklist (${blockedArtists.size + excludedTrackIds.size})",
+                            "Scan QR Sync ke Desktop",
+                            fontSize = 12.sp,
+                            color = TextInk,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    backupMessage?.let { msg ->
+                        Text(
+                            msg,
+                            fontSize = 11.sp,
+                            color = primaryColor,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    HorizontalDivider(color = TextInk.copy(alpha = 0.08f))
+                    ParitySwitchRow(
+                        "Save Listen History",
+                        "Record recently played & stats",
+                        saveListenHistory,
+                        primaryColor,
+                        onToggleSaveListenHistory
+                    )
+                    ParitySwitchRow(
+                        "Save Search History",
+                        "Remember recent search queries",
+                        saveSearchHistory,
+                        primaryColor,
+                        onToggleSaveSearchHistory
+                    )
+                    ParitySwitchRow(
+                        "Hide Video Songs",
+                        "Filter music videos from lists",
+                        hideVideoSongs,
+                        primaryColor,
+                        onToggleHideVideoSongs
+                    )
+                    ParitySwitchRow(
+                        "Hide Short Songs",
+                        "Skip clips shorter than 30s",
+                        hideShortSongs,
+                        primaryColor,
+                        onToggleHideShortSongs
+                    )
+                    ParitySwitchRow(
+                        "Diagnostic Logging",
+                        "Record local playback/API events",
+                        diagnosticLogging,
+                        primaryColor,
+                        onToggleDiagnosticLogging
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showBlocklistDialog = true },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "Blocklist (${blockedArtists.size + excludedTrackIds.size})",
+                                fontSize = 12.sp,
+                                color = TextInk
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showLogsDialog = true },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("View Logs", fontSize = 12.sp, color = TextInk)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onFlushOfflineScrobbles { backupMessage = it } },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Flush Offline Scrobbles ($offlineScrobbleCount queued)",
                             fontSize = 12.sp,
                             color = TextInk
                         )
                     }
-                    OutlinedButton(
-                        onClick = { showLogsDialog = true },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("View Logs", fontSize = 12.sp, color = TextInk)
-                    }
                 }
-                OutlinedButton(
-                    onClick = { onFlushOfflineScrobbles { backupMessage = it } },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        "Flush Offline Scrobbles ($offlineScrobbleCount queued)",
-                        fontSize = 12.sp,
-                        color = TextInk
+                if (showBlocklistDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showBlocklistDialog = false },
+                        containerColor = CardDark,
+                        title = {
+                            Text(
+                                "Blocked Songs & Artists",
+                                color = TextInk,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (blockedArtists.isEmpty() && excludedTrackIds.isEmpty()) {
+                                    Text(
+                                        "No blocked artists or songs.",
+                                        fontSize = 13.sp,
+                                        color = TextInk.copy(alpha = 0.7f)
+                                    )
+                                }
+                                blockedArtists.forEach { art ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            "Artist: $art",
+                                            color = TextInk,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = { onUnblockArtist(art) }
+                                        ) { Text("Unblock", color = TextInk) }
+                                    }
+                                }
+                                excludedTrackIds.forEach { tid ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            "Track: $tid",
+                                            color = TextInk,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = { onUnblockTrack(tid) }
+                                        ) { Text("Unblock", color = TextInk) }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = { showBlocklistDialog = false }
+                            ) { Text("Close", color = TextInk) }
+                        }
                     )
                 }
-            }
-            if (showBlocklistDialog) {
-                AlertDialog(
-                    onDismissRequest = { showBlocklistDialog = false },
-                    containerColor = CardDark,
-                    title = {
-                        Text(
-                            "Blocked Songs & Artists",
-                            color = TextInk,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (blockedArtists.isEmpty() && excludedTrackIds.isEmpty()) {
-                                Text(
-                                    "No blocked artists or songs.",
-                                    fontSize = 13.sp,
-                                    color = TextInk.copy(alpha = 0.7f)
-                                )
-                            }
-                            blockedArtists.forEach { art ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        "Artist: $art",
-                                        color = TextInk,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(
-                                        onClick = { onUnblockArtist(art) }
-                                    ) { Text("Unblock", color = TextInk) }
-                                }
-                            }
-                            excludedTrackIds.forEach { tid ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        "Track: $tid",
-                                        color = TextInk,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(
-                                        onClick = { onUnblockTrack(tid) }
-                                    ) { Text("Unblock", color = TextInk) }
-                                }
-                            }
+                if (showLogsDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showLogsDialog = false },
+                        containerColor = CardDark,
+                        title = {
+                            Text(
+                                "Diagnostic Logs",
+                                color = TextInk,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Text(
+                                diagnosticLogs.ifBlank { "No diagnostic logs recorded." },
+                                fontSize = 11.sp,
+                                color = TextInk.copy(alpha = 0.8f),
+                                modifier = Modifier.heightIn(
+                                    max = 260.dp
+                                ).verticalScroll(rememberScrollState())
+                            )
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = onClearDiagnosticLogs
+                            ) { Text("Clear", color = Color(0xFFFF8A80)) }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = { showLogsDialog = false }
+                            ) { Text("Close", color = TextInk) }
                         }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = { showBlocklistDialog = false }
-                        ) { Text("Close", color = TextInk) }
-                    }
-                )
-            }
-            if (showLogsDialog) {
-                AlertDialog(
-                    onDismissRequest = { showLogsDialog = false },
-                    containerColor = CardDark,
-                    title = {
-                        Text(
-                            "Diagnostic Logs",
-                            color = TextInk,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    text = {
-                        Text(
-                            diagnosticLogs.ifBlank { "No diagnostic logs recorded." },
-                            fontSize = 11.sp,
-                            color = TextInk.copy(alpha = 0.8f),
-                            modifier = Modifier.heightIn(
-                                max = 260.dp
-                            ).verticalScroll(rememberScrollState())
-                        )
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = onClearDiagnosticLogs
-                        ) { Text("Clear", color = Color(0xFFFF8A80)) }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = { showLogsDialog = false }
-                        ) { Text("Close", color = TextInk) }
-                    }
-                )
-            }
+                    )
+                }
             }
             Spacer(Modifier.height(196.dp))
         }
@@ -4154,7 +4183,9 @@ internal fun DiscordSettingsOverlay(
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
     val openDiscordWeb: () -> Unit = {
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.com/login"))) }
+        runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.com/login")))
+        }
     }
 
     val openDiscordApp: () -> Unit = {

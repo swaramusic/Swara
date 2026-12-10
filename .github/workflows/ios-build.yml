@@ -1,0 +1,60 @@
+name: iOS CI (macOS)
+
+on:
+  push:
+    branches: [ main, dev ]
+    paths:
+      - "apps/ios/**"
+      - "packages/kmp/**"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    branches: [ main, dev ]
+    paths:
+      - "apps/ios/**"
+      - "packages/kmp/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build KMP SwaraShared XCFramework
+        run: |
+          chmod +x apps/desktop-compose/gradlew
+          ./apps/desktop-compose/gradlew -p apps/ios/kmp-build :swara-shared:assembleSwaraSharedXCFramework --console=plain
+
+      - name: Install XcodeGen & Generate Xcode Project
+        working-directory: apps/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build Swara iOS (Simulator)
+        working-directory: apps/ios
+        run: |
+          xcodebuild \
+            -project Swara.xcodeproj \
+            -scheme Swara \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload iOS Simulator App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: swara-ios-simulator-app
+          path: apps/ios/build/Build/Products/Debug-iphonesimulator/Swara.app
+          if-no-files-found: error

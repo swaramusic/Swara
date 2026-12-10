@@ -60,6 +60,7 @@ compose.desktop {
             }
             linux {
                 packageName = "swara-desktop"
+                debMaintainer = "swara@swaramusic.github.io"
             }
         }
     }

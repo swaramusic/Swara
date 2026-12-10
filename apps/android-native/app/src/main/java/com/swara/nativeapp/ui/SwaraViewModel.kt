@@ -201,6 +201,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
             .retryOnConnectionFailure(true)
             .build()
 
+    @Suppress("ktlint:standard:property-naming")
     internal val _ui =
         MutableStateFlow(
             SwaraUiState(
@@ -361,6 +362,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         )
     val ui: StateFlow<SwaraUiState> = _ui.asStateFlow()
 
+    @Suppress("ktlint:standard:property-naming")
     internal val _progress = MutableStateFlow(0L to 0L)
     val progress: StateFlow<Pair<Long, Long>> = _progress.asStateFlow()
 
@@ -426,7 +428,10 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
         if (apk == null) {
             runCatching {
                 context.startActivity(
-                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(upd.htmlUrl))
+                    android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(upd.htmlUrl)
+                    )
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }

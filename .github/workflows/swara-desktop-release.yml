@@ -11,6 +11,7 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
@@ -26,9 +27,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Install Linux packaging tools
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils
       - name: Build Swara Desktop (${{ matrix.task }})
         working-directory: apps/desktop-compose
-        run: ./gradlew ${{ matrix.task }} --no-daemon
+        run: chmod +x gradlew && ./gradlew ${{ matrix.task }} --no-daemon
       - name: Upload Package
         uses: actions/upload-artifact@v4
         with:

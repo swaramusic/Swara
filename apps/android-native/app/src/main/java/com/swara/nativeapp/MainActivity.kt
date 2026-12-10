@@ -247,26 +247,48 @@ internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
                     color = CardDark.copy(alpha = 0.96f),
                     shape = RoundedCornerShape(18.dp),
                     shadowElevation = 10.dp,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        primaryColor.copy(alpha = 0.45f)
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(
+                            horizontal = 14.dp,
+                            vertical = 10.dp
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = primaryColor, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            tint = primaryColor,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Update v${upd.version} tersedia", color = TextInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("Klik Update untuk pasang langsung", color = TextInk.copy(alpha = 0.7f), fontSize = 11.sp)
+                            Text(
+                                "Update v${upd.version} tersedia",
+                                color = TextInk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                "Klik Update untuk pasang langsung",
+                                color = TextInk.copy(alpha = 0.7f),
+                                fontSize = 11.sp
+                            )
                         }
                         Surface(
                             color = primaryColor,
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { vm.installAvailableUpdate(rootCtx) }
+                            modifier = Modifier.clip(
+                                RoundedCornerShape(50)
+                            ).clickable { vm.installAvailableUpdate(rootCtx) }
                         ) {
                             Text(
                                 rootState.updateDownloadPct?.let { "$it%" } ?: "Update",
@@ -276,8 +298,16 @@ internal fun SwaraThemeRoot(vm: SwaraViewModel = viewModel()) {
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
-                        IconButton(onClick = { vm.dismissAvailableUpdate() }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextInk.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
+                        IconButton(
+                            onClick = { vm.dismissAvailableUpdate() },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Dismiss",
+                                tint = TextInk.copy(alpha = 0.65f),
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -1831,7 +1861,11 @@ fun SwaraNativeApp(vm: SwaraViewModel, primaryColor: Color, glowColor: Color) {
                                     "${cur.title} - ${cur.artist}\nhttps://music.youtube.com/watch?v=${cur.id}"
                                 )
                             }
-                            runCatching { ctx.startActivity(Intent.createChooser(send, "Bagikan Lagu")) }
+                            runCatching {
+                                ctx.startActivity(
+                                    Intent.createChooser(send, "Bagikan Lagu")
+                                )
+                            }
                             showSongMenuSheet = false
                         },
                         onViewArtist = {

@@ -375,7 +375,10 @@ open class SwaraWidgetProvider : AppWidgetProvider() {
             }
 
             val playlists = runCatching {
-                val legacy = context.getSharedPreferences("swara_native_prefs", Context.MODE_PRIVATE)
+                val legacy = context.getSharedPreferences(
+                    "swara_native_prefs",
+                    Context.MODE_PRIVATE
+                )
                 com.swara.nativeapp.data.SwaraDatabaseHelper(context).loadPlaylists(legacy)
                     .take(3)
                     .mapNotNull { pl ->
