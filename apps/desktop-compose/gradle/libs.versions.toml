@@ -1,0 +1,24 @@
+[versions]
+kotlin = "2.0.21"
+compose = "1.7.3"
+coroutines = "1.9.0"
+okhttp = "4.12.0"
+newpipe = "v0.27.1"
+json = "20240303"
+javafx = "21.0.5"
+jnativehook = "2.2.2"
+
+[libraries]
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
+org-json = { module = "org.json:json", version.ref = "json" }
+jnativehook = { module = "com.github.kwhat:jnativehook", version.ref = "jnativehook" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+javafx = { id = "org.openjfx.javafxplugin", version = "0.1.0" }
