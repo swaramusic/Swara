@@ -1104,7 +1104,7 @@ class SwaraViewModel(app: Application) : AndroidViewModel(app) {
                 currentIndex = mc.currentMediaItemIndex,
                 currentTrack = current,
                 isPlaying = mc.isPlaying,
-                shuffleEnabled = mc.shuffleModeEnabled,
+                shuffleEnabled = if (unshuffledQueue.isNotEmpty()) true else mc.shuffleModeEnabled,
                 repeatMode = mc.repeatMode,
                 durationMs = dur
             )
