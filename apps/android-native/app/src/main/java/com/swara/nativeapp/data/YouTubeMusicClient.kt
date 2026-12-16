@@ -796,7 +796,7 @@ class YouTubeMusicClient {
             }
             val root = postJson("$API/search?prettyPrint=false", payload)
             val found = mutableListOf<Track>()
-            collectTracksRecursive(root, found, limit = 25)
+            collectTracksRecursive(root, found, limit = Int.MAX_VALUE)
             found.distinctBy { it.id }
         }
 
@@ -813,7 +813,7 @@ class YouTubeMusicClient {
         }
         val root = postJson("$API/next?prettyPrint=false", payload)
         val found = mutableListOf<Track>()
-        collectTracksRecursive(root, found, limit = 20)
+        collectTracksRecursive(root, found, limit = Int.MAX_VALUE)
         found.filter { it.id != videoId && it.browseId.isBlank() }.distinctBy { it.id }
     }
 

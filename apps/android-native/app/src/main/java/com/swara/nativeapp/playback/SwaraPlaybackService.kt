@@ -83,6 +83,35 @@ class SwaraPlaybackService : MediaLibraryService() {
     @Volatile private var activeSponsorSegments: List<SponsorSegment> = emptyList()
 
     @Volatile private var autoQueueInFlightForId: String? = null
+    private var playbackWakeLock: android.os.PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
+    private fun updatePlaybackLocks(playing: Boolean) {
+        if (playing) {
+            if (playbackWakeLock == null) {
+                val pm = getSystemService(
+                    android.content.Context.POWER_SERVICE
+                ) as? android.os.PowerManager
+                playbackWakeLock = pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Swara::PlaybackAudio")
+            }
+            if (playbackWakeLock?.isHeld == false) {
+                runCatching { playbackWakeLock?.acquire(6 * 60 * 60 * 1000L) }
+            }
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(
+                    android.content.Context.WIFI_SERVICE
+                ) as? android.net.wifi.WifiManager
+                @Suppress("DEPRECATION")
+                wifiLock = wm?.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Swara::PlaybackWifi")
+            }
+            if (wifiLock?.isHeld == false) {
+                runCatching { wifiLock?.acquire() }
+            }
+        } else {
+            runCatching { if (playbackWakeLock?.isHeld == true) playbackWakeLock?.release() }
+            runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        }
+    }
 
     private var islandRoot: LinearLayout? = null
     private var isIslandExpanded = false
@@ -780,7 +809,7 @@ class SwaraPlaybackService : MediaLibraryService() {
         }
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(8_000, 25_000, 450, 1_200)
+            .setBufferDurationsMs(15_000, 50_000, 800, 2_000)
             .build()
 
         val renderersFactory = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
@@ -826,6 +855,7 @@ class SwaraPlaybackService : MediaLibraryService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updatePlaybackLocks(isPlaying)
                 if (isPlaying && equalizer == null) {
                     initEqualizer(exo.audioSessionId)
                 }
@@ -897,11 +927,17 @@ class SwaraPlaybackService : MediaLibraryService() {
                         }
                     }
                 }
-                val nextIdx = exo.currentMediaItemIndex + 1
-                if (nextIdx in 0 until exo.mediaItemCount) {
+                val timeline = exo.currentTimeline
+                val curIdx = exo.currentMediaItemIndex
+                val nextIdx = if (!timeline.isEmpty && curIdx in 0 until exo.mediaItemCount) {
+                    timeline.getNextWindowIndex(curIdx, exo.repeatMode, exo.shuffleModeEnabled)
+                } else {
+                    C.INDEX_UNSET
+                }
+                if (nextIdx != C.INDEX_UNSET && nextIdx in 0 until exo.mediaItemCount) {
                     prefetchTrack(exo.getMediaItemAt(nextIdx).mediaId)
                 }
-                if (exo.currentMediaItemIndex >= exo.mediaItemCount - 1 && exo.repeatMode == Player.REPEAT_MODE_OFF) {
+                if (exo.repeatMode == Player.REPEAT_MODE_OFF && hasAtMostRemainingTracks(exo, 2)) {
                     enqueueRelatedContinuation(exo, playNextOnAdd = false)
                 }
             }
@@ -1101,12 +1137,26 @@ class SwaraPlaybackService : MediaLibraryService() {
                 }
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        super.onStartCommand(intent, flags, startId)
+        return START_STICKY
+    }
+
+    private fun hasAtMostRemainingTracks(exo: ExoPlayer, maxRemaining: Int): Boolean {
+        val timeline = exo.currentTimeline
+        var idx = exo.currentMediaItemIndex
+        if (timeline.isEmpty || idx == C.INDEX_UNSET) return true
+        repeat(maxRemaining + 1) {
+            idx = timeline.getNextWindowIndex(idx, exo.repeatMode, exo.shuffleModeEnabled)
+            if (idx == C.INDEX_UNSET) return true
+        }
+        return false
     }
 
     private fun enqueueRelatedContinuation(exo: ExoPlayer, playNextOnAdd: Boolean) {
         val current = exo.currentMediaItem ?: return
         val videoId = current.mediaId
+        val seedTitle = current.mediaMetadata.title?.toString().orEmpty()
+        val seedArtist = current.mediaMetadata.artist?.toString().orEmpty()
         if (videoId.isBlank() || videoId.startsWith("loc_") || videoId.startsWith("browse:")) {
             if (playNextOnAdd && exo.mediaItemCount > 0) {
                 exo.seekTo(0, 0L)
@@ -1117,20 +1167,47 @@ class SwaraPlaybackService : MediaLibraryService() {
         }
         if (autoQueueInFlightForId == videoId && !playNextOnAdd) return
         autoQueueInFlightForId = videoId
+        val tailStart = (exo.mediaItemCount - 40).coerceAtLeast(0)
+        val initialExistingIds = (
+            (tailStart until exo.mediaItemCount).map {
+                exo.getMediaItemAt(it).mediaId
+            } + videoId
+            ).toSet()
         cacheExecutor.execute {
             val related = runCatching {
                 runBlocking { yt.fetchRelatedTracks(videoId) }
             }.getOrDefault(emptyList())
+            val relatedFresh = related.filter { it.id !in initialExistingIds && it.browseId.isBlank() }
+            val fallbackSearch = if (relatedFresh.isEmpty() && (seedTitle.isNotBlank() || seedArtist.isNotBlank())) {
+                runCatching {
+                    runBlocking {
+                        val q = if (seedArtist.isNotBlank()) "$seedArtist $seedTitle mix" else "$seedTitle mix"
+                        yt.searchTracks(q.trim()).ifEmpty {
+                            if (seedArtist.isNotBlank()) {
+                                yt.searchTracks(
+                                    seedArtist
+                                )
+                            } else {
+                                emptyList()
+                            }
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val combinedPool = (relatedFresh + fallbackSearch).distinctBy { it.id }
             mainHandler.post {
                 if (player !== exo) return@post
-                val existingIds = (0 until exo.mediaItemCount).map {
-                    exo.getMediaItemAt(
-                        it
-                    ).mediaId
-                }.toSet()
-                val fresh = related.filter { it.id !in existingIds && it.browseId.isBlank() }.take(
-                    10
-                )
+                val curTailStart = (exo.mediaItemCount - 40).coerceAtLeast(0)
+                val existingIds = (
+                    (curTailStart until exo.mediaItemCount).map {
+                        exo.getMediaItemAt(it).mediaId
+                    } + videoId
+                    ).toSet()
+                val fresh = combinedPool
+                    .filter { it.id !in existingIds && it.browseId.isBlank() }
+                    .shuffled()
                 if (fresh.isNotEmpty()) {
                     val items = fresh.map { t ->
                         MediaItem.Builder()
@@ -1806,6 +1883,7 @@ class SwaraPlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         activeService = null
+        updatePlaybackLocks(false)
         mainHandler.removeCallbacks(crossfadeTicker)
         hideDynamicIsland()
         try {
