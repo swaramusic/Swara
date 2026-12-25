@@ -1,5 +1,7 @@
 package com.swara.nativeapp.playback
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
@@ -44,6 +46,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -196,6 +199,9 @@ class SwaraPlaybackService : MediaLibraryService() {
                 }
             }
         }
+
+        private const val PLAYBACK_CHANNEL_ID = "swara_playback"
+        private const val PLAYBACK_NOTIFICATION_ID = 1001
 
         @Volatile
         var appInForeground: Boolean = true
@@ -664,6 +670,13 @@ class SwaraPlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         activeService = this
+        ensurePlaybackNotificationChannel()
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setChannelId(PLAYBACK_CHANNEL_ID)
+                .setNotificationId(PLAYBACK_NOTIFICATION_ID)
+                .build()
+        )
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -1064,6 +1077,24 @@ class SwaraPlaybackService : MediaLibraryService() {
             .build()
     }
 
+    private fun ensurePlaybackNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            val existing = nm.getNotificationChannel(PLAYBACK_CHANNEL_ID)
+            if (existing == null || existing.importance == NotificationManager.IMPORTANCE_NONE) {
+                val ch = NotificationChannel(
+                    PLAYBACK_CHANNEL_ID,
+                    "Swara Playback",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Kontrol pemutaran musik di notifikasi"
+                    setShowBadge(false)
+                }
+                nm.createNotificationChannel(ch)
+            }
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             SwaraWidgetProvider.ACTION_PLAY_PAUSE -> {
@@ -1137,8 +1168,7 @@ class SwaraPlaybackService : MediaLibraryService() {
                 }
             }
         }
-        super.onStartCommand(intent, flags, startId)
-        return START_STICKY
+        return super.onStartCommand(intent, flags, startId)
     }
 
     private fun hasAtMostRemainingTracks(exo: ExoPlayer, maxRemaining: Int): Boolean {
