@@ -500,12 +500,16 @@ class YouTubeMusicDesktopClient {
             found.distinctBy { it.id }
         }
 
-    suspend fun resolveAudioUrl(videoId: String, quality: String = "high"): Result<String> =
+    suspend fun resolveAudioUrl(videoId: String, quality: String = "high", forceRefresh: Boolean = false): Result<String> =
         withContext(Dispatchers.IO) {
             val cacheKey = "$videoId:$quality"
-            streamCache[cacheKey]?.let { (cachedUrl, ts) ->
-                if (System.currentTimeMillis() - ts < 3_600_000L) {
-                    return@withContext Result.success(cachedUrl)
+            if (forceRefresh) {
+                streamCache.remove(cacheKey)
+            } else {
+                streamCache[cacheKey]?.let { (cachedUrl, ts) ->
+                    if (System.currentTimeMillis() - ts < 3_600_000L) {
+                        return@withContext Result.success(cachedUrl)
+                    }
                 }
             }
 
@@ -566,11 +570,15 @@ class YouTubeMusicDesktopClient {
                                             list.add(Candidate(url, mime.contains("audio/mp4"), br, sr))
                                         }
                                     }
-                                    val mp4 = list.filter { it.isMp4 }.ifEmpty { list }
-                                    val chosen = when (quality) {
-                                        "low" -> mp4.minByOrNull { it.bitrate }
-                                        "medium" -> mp4.minByOrNull { abs(it.bitrate - 128_000) }
-                                        else -> mp4.maxByOrNull { it.bitrate }
+                                    val mp4 = list.filter { it.isMp4 }
+                                    val chosen = if (mp4.isNotEmpty()) {
+                                        when (quality) {
+                                            "low" -> mp4.minByOrNull { it.bitrate }
+                                            "medium" -> mp4.minByOrNull { abs(it.bitrate - 128_000) }
+                                            else -> mp4.maxByOrNull { it.bitrate }
+                                        }
+                                    } else {
+                                        null
                                     }
                                     if (chosen != null) {
                                         val kbps = (chosen.bitrate / 1000).coerceAtLeast(64)

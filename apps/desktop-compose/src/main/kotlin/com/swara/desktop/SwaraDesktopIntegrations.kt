@@ -343,7 +343,7 @@ object SwaraScrobbler {
         }.getOrDefault(lines)
     }
 
-    fun checkLatestGithubRelease(currentVersion: String = "1.0.0"): String {
+    fun checkLatestGithubRelease(currentVersion: String = "1.0.2"): String {
         return runCatching {
             val req = Request.Builder()
                 .url("https://api.github.com/repos/swaramusic/Swara/releases?per_page=10")

@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.swara.desktop"
-version = "1.0.1"
+version = "1.0.2"
 
 javafx {
     version = "21.0.5"
@@ -48,7 +48,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.AppImage, TargetFormat.Deb)
             modules("java.sql", "java.naming", "jdk.unsupported", "java.desktop", "jdk.crypto.ec")
             packageName = "Swara"
-            packageVersion = "1.0.1"
+            packageVersion = "1.0.2"
             description = "Swara Desktop Music Player"
             vendor = "Swara"
             windows {
