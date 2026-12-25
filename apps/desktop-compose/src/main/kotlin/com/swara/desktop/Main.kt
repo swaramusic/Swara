@@ -557,7 +557,7 @@ private fun SwaraDesktopApp(
 
     // Theme & Settings (Persisted)
     var extraPrefs by remember { mutableStateOf(initial) }
-    var updateStatusText by remember { mutableStateOf("Swara Desktop 1.0.1 (Latest release)") }
+    var updateStatusText by remember { mutableStateOf("Swara Desktop 1.0.2 (Latest release)") }
     var availableUpdate by remember { mutableStateOf<DesktopUpdateInfo?>(null) }
     var updateDownloadPct by remember { mutableStateOf<Int?>(null) }
     var themeMode by remember { mutableStateOf(initial.themeMode) }
@@ -754,6 +754,8 @@ private fun SwaraDesktopApp(
     var queue by remember { mutableStateOf<List<DesktopTrack>>(emptyList()) }
     var currentIndex by remember { mutableStateOf(-1) }
     var currentTrack by remember { mutableStateOf<DesktopTrack?>(null) }
+    var currentSourceKind by remember { mutableStateOf("yt") }
+    var retriedTrackId by remember { mutableStateOf("") }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(false) }
@@ -823,6 +825,8 @@ private fun SwaraDesktopApp(
         posMs = effectiveSeekMs
         durationMs = 0L
         lyrics = emptyList()
+        retriedTrackId = ""
+        currentSourceKind = "yt"
 
         scope.launch {
             launch {
@@ -857,8 +861,9 @@ private fun SwaraDesktopApp(
                 if (currentTrack?.id != track.id) return@launch
                 if (dav != null) {
                     val (davUrl, _) = dav
-                    audioPlayer.playUrl(davUrl, seekMs, "lossless", actualBitrateKbps = 1411, sourceLabel = "WebDAV NAS", codec = davUrl.substringAfterLast('.').uppercase().take(4))
-                    if (listenIsHost) listenSync.broadcastState(track, seekMs, true)
+                    currentSourceKind = "webdav"
+                    audioPlayer.playUrl(davUrl, effectiveSeekMs, "lossless", actualBitrateKbps = 1411, sourceLabel = "WebDAV NAS", codec = davUrl.substringAfterLast('.').uppercase().take(4))
+                    if (listenIsHost) listenSync.broadcastState(track, effectiveSeekMs, true)
                     return@launch
                 }
             }
@@ -867,8 +872,9 @@ private fun SwaraDesktopApp(
                 val lossless = withContext(Dispatchers.IO) { SwaraSourceModules.tryResolveLossless(track, sourceModules) }
                 if (currentTrack?.id != track.id) return@launch
                 if (lossless != null) {
+                    currentSourceKind = "lossless"
                     audioPlayer.playLosslessUrl(lossless)
-                    if (listenIsHost) listenSync.broadcastState(track, seekMs, true)
+                    if (listenIsHost) listenSync.broadcastState(track, effectiveSeekMs, true)
                     return@launch
                 }
             }
@@ -877,16 +883,17 @@ private fun SwaraDesktopApp(
                 val saavn = withContext(Dispatchers.IO) { SwaraJioSaavnSource.tryResolve(track) }
                 if (currentTrack?.id != track.id) return@launch
                 if (saavn != null) {
+                    currentSourceKind = "saavn"
                     audioPlayer.playUrl(
                         url = saavn.url,
-                        seekMs = seekMs,
+                        seekMs = effectiveSeekMs,
                         qualityLabel = audioQuality,
                         actualBitrateKbps = saavn.bitrateKbps,
                         actualSampleRateHz = saavn.sampleRateHz,
                         sourceLabel = "JioSaavn (BitChord-tier 320k)",
                         codec = saavn.codec,
                     )
-                    if (listenIsHost) listenSync.broadcastState(track, seekMs, true)
+                    if (listenIsHost) listenSync.broadcastState(track, effectiveSeekMs, true)
                     return@launch
                 }
             }
@@ -894,14 +901,15 @@ private fun SwaraDesktopApp(
             val res = ytClient.resolveAudioUrl(track.id, audioQuality)
             if (currentTrack?.id != track.id) return@launch
             res.onSuccess { url ->
+                currentSourceKind = "yt"
                 audioPlayer.playUrl(
                     url = url,
-                    seekMs = seekMs,
+                    seekMs = effectiveSeekMs,
                     qualityLabel = audioQuality,
                     actualBitrateKbps = ytClient.resolvedBitrateKbps[url] ?: 0,
                     actualSampleRateHz = ytClient.resolvedSampleRateHz[url] ?: 44100
                 )
-                if (listenIsHost) listenSync.broadcastState(track, seekMs, true)
+                if (listenIsHost) listenSync.broadcastState(track, effectiveSeekMs, true)
                 // Prefetch next track stream URL for instant skip
                 val nextTr = list.getOrNull((index + 1) % list.size)
                 if (nextTr != null && nextTr.id != track.id && !nextTr.id.startsWith("loc_")) {
@@ -1098,12 +1106,39 @@ private fun SwaraDesktopApp(
                 }
             },
             onError = { msg ->
-                isBuffering = false
-                isPlaying = false
-                errorMsg = msg
-                DesktopStorage.appendLog("Playback error: $msg", extraPrefs.diagnosticLogging)
-                if (extraPrefs.skipOnError && queue.size > 1) {
-                    playNext()
+                val tr = currentTrack
+                DesktopStorage.appendLog("Playback error ($currentSourceKind): $msg", extraPrefs.diagnosticLogging)
+                if (tr != null && !tr.id.startsWith("loc_") && retriedTrackId != tr.id) {
+                    // Retry the same track with a fresh YouTube stream before skipping (handles 403/expired/JioSaavn/lossless errors).
+                    retriedTrackId = tr.id
+                    isBuffering = true
+                    errorMsg = null
+                    scope.launch {
+                        val fallbackRes = ytClient.resolveAudioUrl(tr.id, audioQuality, forceRefresh = true)
+                        if (currentTrack?.id != tr.id) return@launch
+                        fallbackRes.onSuccess { url ->
+                            currentSourceKind = "yt_retry"
+                            audioPlayer.playUrl(
+                                url = url,
+                                seekMs = posMs,
+                                qualityLabel = audioQuality,
+                                actualBitrateKbps = ytClient.resolvedBitrateKbps[url] ?: 0,
+                                actualSampleRateHz = ytClient.resolvedSampleRateHz[url] ?: 44100
+                            )
+                        }.onFailure { err ->
+                            isBuffering = false
+                            isPlaying = false
+                            errorMsg = err.message ?: msg
+                            if (extraPrefs.skipOnError && queue.size > 1) playNext()
+                        }
+                    }
+                } else {
+                    isBuffering = false
+                    isPlaying = false
+                    errorMsg = msg
+                    if (extraPrefs.skipOnError && queue.size > 1) {
+                        playNext()
+                    }
                 }
             }
         )
@@ -1125,13 +1160,13 @@ private fun SwaraDesktopApp(
         audioPlayer.startPausedOnLoad = extraPrefs.keepPausedOnTrackChange
         if (extraPrefs.autoCheckUpdates) {
             scope.launch(Dispatchers.IO) {
-                val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.1")
+                val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.2")
                 withContext(Dispatchers.Main) {
                     if (upd != null) {
                         updateStatusText = "Update available: Swara v${upd.version}"
                         if (extraPrefs.updateNotifications) availableUpdate = upd
                     } else {
-                        updateStatusText = "Swara Desktop 1.0.1 (Up to date)"
+                        updateStatusText = "Swara Desktop 1.0.2 (Up to date)"
                     }
                 }
             }
@@ -2710,13 +2745,13 @@ private fun SwaraDesktopApp(
                                                 },
                                                 onCheckUpdates = {
                                                     scope.launch(Dispatchers.IO) {
-                                                        val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.1")
+                                                        val upd = SwaraDesktopUpdater.checkLatestUpdate("1.0.2")
                                                         withContext(Dispatchers.Main) {
                                                             if (upd != null) {
                                                                 updateStatusText = "Update available: Swara v${upd.version}"
                                                                 availableUpdate = upd
                                                             } else {
-                                                                updateStatusText = "Swara Desktop 1.0.1 (Up to date)"
+                                                                updateStatusText = "Swara Desktop 1.0.2 (Up to date)"
                                                                 if (extraPrefs.updateNotifications) statusBanner = updateStatusText
                                                             }
                                                             DesktopStorage.appendLog("Update check: $updateStatusText", extraPrefs.diagnosticLogging)

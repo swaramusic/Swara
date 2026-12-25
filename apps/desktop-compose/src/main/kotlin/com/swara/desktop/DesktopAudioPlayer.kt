@@ -83,6 +83,9 @@ class DesktopAudioPlayer(
     @Volatile var startPausedOnLoad: Boolean = false
 
     private val proxyTargetUrl = AtomicReference<String?>(null)
+    @Volatile private var lastSeekAtMs: Long = 0L
+    @Volatile private var lastSeekTargetMs: Long = -1L
+    @Volatile private var pendingSeekWhilePausedMs: Long = -1L
     private val proxyPort: Int by lazy { startLocalProxy() }
     private val proxyExecutor = Executors.newCachedThreadPool()
     private val http = OkHttpClient.Builder()
@@ -130,6 +133,11 @@ class DesktopAudioPlayer(
 
             http.newCall(reqBuilder.build()).execute().use { res ->
                 val out = s.getOutputStream()
+                if (!res.isSuccessful) {
+                    out.write("HTTP/1.1 ${res.code} ${res.message}\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                    out.flush()
+                    return
+                }
                 val statusLine = if (res.code == 206) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 ${res.code} ${res.message}"
                 val headers = StringBuilder()
                 headers.append("$statusLine\r\n")
@@ -508,7 +516,12 @@ class DesktopAudioPlayer(
         reverbPct = pct.coerceIn(0f, 100f)
     }
 
-    private fun effectiveVolume(): Double = ((if (replayGainEnabled) (currentVolume * 0.82).coerceIn(0.0, 1.0) else currentVolume) * fadeMultiplier).coerceIn(0.0, 1.0)
+    private fun effectiveVolume(): Double {
+        if (currentVolume <= 0.001) return 0.0
+        val perceptual = currentVolume * currentVolume
+        val rg = if (replayGainEnabled) perceptual * 0.82 else perceptual
+        return (rg * fadeMultiplier).coerceIn(0.0, 1.0)
+    }
 
     private fun playMediaUri(mediaUri: String, seekMs: Long) {
         stopDirectPlayback()
@@ -554,27 +567,49 @@ class DesktopAudioPlayer(
 
                 val media = Media(mediaUri)
                 val mp = MediaPlayer(media)
+                pendingSeekWhilePausedMs = -1L
+                lastSeekTargetMs = -1L
                 mp.volume = effectiveVolume()
                 mp.rate = currentRate
                 applyEqToPlayer(mp, currentEqBands)
                 mp.setOnReady {
-                    if (seekMs > 0L) mp.seek(Duration.millis(seekMs.toDouble()))
+                    if (seekMs > 0L) {
+                        lastSeekAtMs = System.currentTimeMillis()
+                        lastSeekTargetMs = seekMs
+                        mp.seek(Duration.millis(seekMs.toDouble()))
+                    }
                     if (!startPausedOnLoad) {
                         mp.play()
                         onStateChanged(true, seekMs, media.duration.toMillis().toLong().coerceAtLeast(0L))
                     } else {
+                        pendingSeekWhilePausedMs = if (seekMs > 0L) seekMs else -1L
                         onStateChanged(false, seekMs, media.duration.toMillis().toLong().coerceAtLeast(0L))
                     }
                 }
                 mp.currentTimeProperty().addListener { _, _, newVal ->
                     val dur = mp.totalDuration?.toMillis()?.toLong()?.coerceAtLeast(0L) ?: 0L
                     val playing = mp.status == MediaPlayer.Status.PLAYING
+                    val newMs = newVal.toMillis().toLong().coerceAtLeast(0L)
+                    val sinceSeek = System.currentTimeMillis() - lastSeekAtMs
+                    // Ignore stale JavaFX currentTime ticks right after a seek so the UI slider doesn't snap back.
+                    if (sinceSeek < 650L && lastSeekTargetMs >= 0L && abs(newMs - lastSeekTargetMs) > 1500L) {
+                        return@addListener
+                    }
                     liveAudioLevel = if (playing) 0.48f else 0f
-                    onStateChanged(playing, newVal.toMillis().toLong().coerceAtLeast(0L), dur)
+                    onStateChanged(playing, newMs, dur)
                 }
                 mp.setOnPlaying {
                     val dur = mp.totalDuration?.toMillis()?.toLong()?.coerceAtLeast(0L) ?: 0L
-                    onStateChanged(true, mp.currentTime.toMillis().toLong(), dur)
+                    val pending = pendingSeekWhilePausedMs
+                    if (pending >= 0L) {
+                        pendingSeekWhilePausedMs = -1L
+                        lastSeekAtMs = System.currentTimeMillis()
+                        lastSeekTargetMs = pending
+                        mp.seek(Duration.millis(pending.toDouble()))
+                        onStateChanged(true, pending, dur)
+                    } else {
+                        onStateChanged(true, mp.currentTime.toMillis().toLong(), dur)
+                    }
                 }
                 mp.setOnPaused {
                     val dur = mp.totalDuration?.toMillis()?.toLong()?.coerceAtLeast(0L) ?: 0L
@@ -658,7 +693,18 @@ class DesktopAudioPlayer(
         }
         runOnFx {
             val mp = player ?: return@runOnFx
-            if (mp.status == MediaPlayer.Status.PLAYING) mp.pause() else mp.play()
+            if (mp.status == MediaPlayer.Status.PLAYING) {
+                mp.pause()
+            } else {
+                val pending = pendingSeekWhilePausedMs
+                mp.play()
+                if (pending >= 0L) {
+                    pendingSeekWhilePausedMs = -1L
+                    lastSeekAtMs = System.currentTimeMillis()
+                    lastSeekTargetMs = pending
+                    mp.seek(Duration.millis(pending.toDouble()))
+                }
+            }
         }
     }
 
@@ -675,11 +721,33 @@ class DesktopAudioPlayer(
             directPaused = false
             return
         }
-        runOnFx { player?.play() }
+        runOnFx {
+            val mp = player ?: return@runOnFx
+            val pending = pendingSeekWhilePausedMs
+            mp.play()
+            if (pending >= 0L) {
+                pendingSeekWhilePausedMs = -1L
+                lastSeekAtMs = System.currentTimeMillis()
+                lastSeekTargetMs = pending
+                mp.seek(Duration.millis(pending.toDouble()))
+            }
+        }
     }
 
     fun seekToMs(ms: Long) {
-        runOnFx { player?.seek(Duration.millis(ms.toDouble())) }
+        val target = ms.coerceAtLeast(0L)
+        lastSeekAtMs = System.currentTimeMillis()
+        lastSeekTargetMs = target
+        runOnFx {
+            val mp = player ?: return@runOnFx
+            if (mp.status != MediaPlayer.Status.PLAYING) {
+                // JavaFX MediaPlayer on Windows often drops paused HTTP seeks once play() is called; re-apply on resume.
+                pendingSeekWhilePausedMs = target
+            } else {
+                pendingSeekWhilePausedMs = -1L
+            }
+            mp.seek(Duration.millis(target.toDouble()))
+        }
     }
 
     fun setVolume(vol: Double) {
